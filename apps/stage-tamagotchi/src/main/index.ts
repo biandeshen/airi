@@ -52,6 +52,7 @@ import { setupOnboardingWindowManager } from './windows/onboarding'
 import { setupSettingsWindowReusableFunc } from './windows/settings'
 import { setupSpotlightWindowManager } from './windows/spotlight'
 import { setupWidgetsWindowManager } from './windows/widgets'
+import { createWorldStateElectronService, setupWorldStateService } from './world-state'
 
 // TODO: once we refactored eventa to support window-namespaced contexts,
 // we can remove the setMaxListeners call below since eventa will be able to dispatch and
@@ -263,6 +264,24 @@ app.whenReady().then(async () => {
       callback: noop,
     })
   }
+
+  // 世界状态存储（P1-T1）：主进程单一权威源，通过 eventa 广播给主窗口
+  const worldState = injeca.provide('modules:world-state', {
+    dependsOn: { serverChannel, mainWindow },
+    build: ({ dependsOn }) => {
+      const service = setupWorldStateService()
+      const { context } = createContext(ipcMain, dependsOn.mainWindow)
+      createWorldStateElectronService({ context, service, window: dependsOn.mainWindow })
+      return service
+    },
+  })
+
+  // NOTICE: Separate invoke ensures world-state is eagerly built.
+  // Without this, injeca.start() would skip it because no other provider depends on it.
+  injeca.invoke({
+    dependsOn: { worldState },
+    callback: noop,
+  })
 
   injeca.invoke({
     dependsOn: { mainWindow, tray, serverChannel, airiHttpServer, godotStageManager, pluginHost, mcpStdioManager, onboardingWindow: onboardingWindowManager, widgetsWindow: widgetsManager, spotlightWindow, artistryConfig },
