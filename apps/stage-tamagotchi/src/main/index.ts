@@ -289,6 +289,18 @@ app.whenReady().then(async () => {
     callback: noop,
   })
 
+  // 编辑器窗口也注册 world-state service（P1-T10）：
+  // invoke handler 注册在 ipcMain 上是全局的，任何窗口都能调；
+  // 但 state-changed 事件广播是 per-window 的，editorWindow 需要独立注册才能收到推送
+  injeca.invoke({
+    dependsOn: { worldState, editorWindow },
+    callback: async ({ worldState, editorWindow }) => {
+      const win = await editorWindow.getWindow()
+      const { context } = createContext(ipcMain, win)
+      createWorldStateElectronService({ context, service: worldState, window: win })
+    },
+  })
+
   // LLM 配置（环境变量）—— DecisionAI 和 ExecutionAI 共用
   const llmConfig: LlmConfig = {
     baseURL: env.OPENAI_BASE_URL ?? 'https://api.openai.com/v1',

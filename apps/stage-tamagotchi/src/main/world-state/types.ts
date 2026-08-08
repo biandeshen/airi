@@ -35,6 +35,8 @@ export interface WorldItem {
   count: number
   /** 物品状态，例如「生长中」，null 表示无特殊状态 */
   state: string | null
+  /** 资产库 ID（P1-T10），指向 backgroundStore 中的图片资源；为空表示无图片 */
+  assetId?: string
 }
 
 /** 行为日志条目 */

@@ -317,6 +317,7 @@ function normalizeItem(value: unknown): WorldItem | null {
     y: Number.isFinite(raw.y) ? Number(raw.y) : 0,
     count: Number.isFinite(raw.count) ? Number(raw.count) : 1,
     state: typeof raw.state === 'string' ? raw.state : null,
+    assetId: typeof raw.assetId === 'string' && raw.assetId ? raw.assetId : undefined,
   }
 }
 

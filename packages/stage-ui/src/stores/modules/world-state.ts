@@ -33,7 +33,12 @@ export interface WorldItem {
   y: number
   count: number
   state: string | null
+  /** 资产库 ID（P1-T10），指向 backgroundStore 中的图片资源；为空表示无图片 */
+  assetId?: string
 }
+
+/** 创建物品时传入的参数（id 由服务自动生成） */
+export type AddItemInput = Omit<WorldItem, 'id'>
 
 export interface LogEntry {
   time: string
@@ -56,6 +61,9 @@ export interface WorldState {
 
 const worldStateChanged = defineEventa<WorldState>('eventa:event:world:state-changed')
 const worldStateGet = defineInvokeEventa<WorldState>('eventa:invoke:world:state:get')
+const worldStateAddItem = defineInvokeEventa<WorldItem, AddItemInput>('eventa:invoke:world:item:add')
+const worldStateRemoveItem = defineInvokeEventa<boolean, { id: string }>('eventa:invoke:world:item:remove')
+const worldStateUpdateItem = defineInvokeEventa<WorldItem | null, { id: string, changes: Partial<WorldItem> }>('eventa:invoke:world:item:update')
 
 // ─── store ────────────────────────────────────────────────────────
 
@@ -132,7 +140,46 @@ export const useWorldStateStore = defineStore('world-state', () => {
     return buildWorldSummary(state)
   })
 
-  return { latestState, initialized, summary, initialize, dispose }
+  /** 添加物品到当前世界（P1-T10/T11），返回创建好的物品（含 id） */
+  async function addItem(input: AddItemInput): Promise<WorldItem | null> {
+    const context = getContext()
+    if (!context)
+      return null
+    try {
+      return await defineInvoke(context, worldStateAddItem)(input)
+    }
+    catch {
+      return null
+    }
+  }
+
+  /** 删除物品（P1-T12），返回是否删除成功 */
+  async function removeItem(id: string): Promise<boolean> {
+    const context = getContext()
+    if (!context)
+      return false
+    try {
+      return await defineInvoke(context, worldStateRemoveItem)({ id })
+    }
+    catch {
+      return false
+    }
+  }
+
+  /** 更新物品（P1-T12），返回更新后的物品，不存在返回 null */
+  async function updateItem(id: string, changes: Partial<WorldItem>): Promise<WorldItem | null> {
+    const context = getContext()
+    if (!context)
+      return null
+    try {
+      return await defineInvoke(context, worldStateUpdateItem)({ id, changes })
+    }
+    catch {
+      return null
+    }
+  }
+
+  return { latestState, initialized, summary, initialize, dispose, addItem, removeItem, updateItem }
 })
 
 // ─── 摘要生成 ─────────────────────────────────────────────────────
