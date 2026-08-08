@@ -17,6 +17,7 @@ import {
   electronGetDesktopMode,
   electronSetDesktopMode,
 } from '../../../shared/eventa'
+import { embedIntoWallpaper, detachFromWallpaper } from '../../libs/desktop-wallpaper'
 import { onAppBeforeQuit, onAppWindowAllClosed } from '../../libs/bootkit/lifecycle'
 import { resizeWindowByDelta } from '../../windows/shared/window'
 
@@ -98,12 +99,22 @@ export function createWindowService(params: { context: ReturnType<typeof createC
   function applyDesktopMode(mode: 'floating' | 'wallpaper') {
     currentDesktopMode = mode
     if (mode === 'wallpaper') {
-      // 可交互壁纸：不置顶（置于应用之下）+ 点击穿透（不遮挡应用，交互受限）
-      params.window.setAlwaysOnTop(false)
-      params.window.setIgnoreMouseEvents(true, { forward: true })
+      // 可交互壁纸：尝试嵌入桌面壁纸层（WorkerW），失败则降级为不置顶+点击穿透
+      const ok = embedIntoWallpaper(params.window)
+      if (!ok) {
+        // 降级：不置顶 + 点击穿透（不遮挡应用，交互受限）
+        params.window.setAlwaysOnTop(false)
+        params.window.setIgnoreMouseEvents(true, { forward: true })
+      }
+      else {
+        // 嵌入成功：窗口在桌面层，无需点击穿透
+        params.window.setAlwaysOnTop(false)
+        params.window.setIgnoreMouseEvents(false)
+      }
     }
     else {
-      // 悬浮窗：置顶 + 正常接收鼠标（交互优先）
+      // 悬浮窗：先从壁纸层脱离，再恢复置顶
+      detachFromWallpaper(params.window)
       params.window.setAlwaysOnTop(true, 'screen-saver', 1)
       params.window.setIgnoreMouseEvents(false)
     }
