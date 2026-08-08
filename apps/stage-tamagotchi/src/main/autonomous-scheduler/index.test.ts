@@ -1,0 +1,259 @@
+import type { WorldState } from '../world-state/types'
+import type { ExecutionPlan, ExecutionResult } from '../execution-ai/types'
+import type { ApplyResult } from '../world-engine/types'
+
+import { describe, expect, it, vi } from 'vitest'
+
+import { AutonomousScheduler } from './index'
+
+// ─── Mock 工厂 ─────────────────────────────────────────────────────
+
+function createMockWorldState(overrides?: Partial<WorldState>) {
+  const state: WorldState = {
+    currentWorld: 'user',
+    pet: { x: 10, y: 15, facing: 'down', activity: null, currency: 0 },
+    items: [],
+    privateWorld: { items: [], initialResources: true },
+    log: [],
+    ...overrides,
+  }
+  return {
+    getState: vi.fn(() => state),
+    getWorldSummary: vi.fn(() => '当前世界: user\n物品列表: 空'),
+    addLog: vi.fn(),
+    persist: vi.fn(() => Promise.resolve()),
+    // 内部 state 可被测试修改
+    _setState: (s: Partial<WorldState>) => { Object.assign(state, s) },
+  }
+}
+
+function createMockDecisionAI() {
+  return {
+    decide: vi.fn(() => Promise.resolve('idle')),
+  }
+}
+
+function createMockExecutionAI() {
+  return {
+    execute: vi.fn((): Promise<ExecutionResult> => Promise.resolve({ status: 'rejected', reason: 'mock' })),
+  }
+}
+
+function createMockWorldEngine() {
+  return {
+    applyPlan: vi.fn(() => Promise.resolve({ success: true, message: 'ok', delayedProduces: [] } as ApplyResult)),
+    finishActivity: vi.fn(),
+    interruptActivity: vi.fn(),
+  }
+}
+
+function createPlan(action: string): ExecutionPlan {
+  return {
+    status: 'ok',
+    action,
+    consume: [],
+    produce: [],
+    terrainChanges: [],
+    durationMs: 3000,
+  }
+}
+
+function createScheduler(overrides?: {
+  worldState?: ReturnType<typeof createMockWorldState>
+  decisionAI?: ReturnType<typeof createMockDecisionAI>
+  executionAI?: ReturnType<typeof createMockExecutionAI>
+  worldEngine?: ReturnType<typeof createMockWorldEngine>
+  chatSending?: boolean
+  tickIntervalMs?: number
+}) {
+  const worldState = overrides?.worldState ?? createMockWorldState()
+  const decisionAI = overrides?.decisionAI ?? createMockDecisionAI()
+  const executionAI = overrides?.executionAI ?? createMockExecutionAI()
+  const worldEngine = overrides?.worldEngine ?? createMockWorldEngine()
+  const chatSending = overrides?.chatSending ?? false
+
+  return {
+    worldState,
+    decisionAI,
+    executionAI,
+    worldEngine,
+    scheduler: new AutonomousScheduler({
+      worldState: worldState as any,
+      worldEngine: worldEngine as any,
+      executionAI: executionAI as any,
+      decisionAI: decisionAI as any,
+      chatSendingProvider: () => chatSending,
+      tickIntervalMs: overrides?.tickIntervalMs ?? 100,
+    }),
+  }
+}
+
+// ─── 暂停条件测试 ──────────────────────────────────────────────────
+
+describe('AutonomousScheduler tick - 暂停条件', () => {
+  it('paused 时跳过', async () => {
+    const { scheduler, decisionAI } = createScheduler()
+    scheduler.pause()
+    await scheduler.tick()
+    expect(decisionAI.decide).not.toHaveBeenCalled()
+  })
+
+  it('chatSending=true 时跳过', async () => {
+    const { scheduler, decisionAI } = createScheduler({ chatSending: true })
+    await scheduler.tick()
+    expect(decisionAI.decide).not.toHaveBeenCalled()
+  })
+
+  it('pet.activity 不为 null 时跳过', async () => {
+    const worldState = createMockWorldState({
+      pet: { x: 10, y: 15, facing: 'down', activity: '种地', currency: 0 },
+    })
+    const { scheduler, decisionAI } = createScheduler({ worldState })
+    await scheduler.tick()
+    expect(decisionAI.decide).not.toHaveBeenCalled()
+  })
+})
+
+// ─── 决策流程测试 ──────────────────────────────────────────────────
+
+describe('AutonomousScheduler tick - 决策流程', () => {
+  it('decide 返回 idle 时跳过执行', async () => {
+    const decisionAI = createMockDecisionAI()
+    decisionAI.decide.mockResolvedValue('idle')
+    const { scheduler, executionAI } = createScheduler({ decisionAI })
+    await scheduler.tick()
+    expect(executionAI.execute).not.toHaveBeenCalled()
+  })
+
+  it('正常流程：决策 → 执行 → 应用计划', async () => {
+    const plan = createPlan('种地')
+    const decisionAI = createMockDecisionAI()
+    decisionAI.decide.mockResolvedValue('种地')
+    const executionAI = createMockExecutionAI()
+    executionAI.execute.mockResolvedValue(plan)
+    const { scheduler, worldEngine, worldState } = createScheduler({ decisionAI, executionAI })
+
+    await scheduler.tick()
+
+    expect(decisionAI.decide).toHaveBeenCalledWith('当前世界: user\n物品列表: 空')
+    expect(executionAI.execute).toHaveBeenCalledWith('种地', expect.anything())
+    expect(worldEngine.applyPlan).toHaveBeenCalledWith(plan)
+    expect(worldState.addLog).not.toHaveBeenCalled()
+  })
+
+  it('执行 AI 拒绝时记日志并持久化', async () => {
+    const decisionAI = createMockDecisionAI()
+    decisionAI.decide.mockResolvedValue('钓鱼')
+    const executionAI = createMockExecutionAI()
+    executionAI.execute.mockResolvedValue({ status: 'rejected', reason: '没有鱼塘' })
+    const { scheduler, worldState, worldEngine } = createScheduler({ decisionAI, executionAI })
+
+    await scheduler.tick()
+
+    expect(worldEngine.applyPlan).not.toHaveBeenCalled()
+    expect(worldState.addLog).toHaveBeenCalledWith(expect.objectContaining({
+      action: '决策被拒',
+      detail: '指令: 钓鱼',
+      result: '没有鱼塘',
+    }))
+    expect(worldState.persist).toHaveBeenCalled()
+  })
+
+  it('applyPlan 失败时不抛错', async () => {
+    const plan = createPlan('种地')
+    const decisionAI = createMockDecisionAI()
+    decisionAI.decide.mockResolvedValue('种地')
+    const executionAI = createMockExecutionAI()
+    executionAI.execute.mockResolvedValue(plan)
+    const worldEngine = createMockWorldEngine()
+    worldEngine.applyPlan.mockResolvedValue({ success: false, message: '物品不存在', delayedProduces: [] })
+    const { scheduler } = createScheduler({ decisionAI, executionAI, worldEngine })
+
+    await expect(scheduler.tick()).resolves.not.toThrow()
+  })
+})
+
+// ─── 异常处理测试 ──────────────────────────────────────────────────
+
+describe('AutonomousScheduler tick - 异常处理', () => {
+  it('decide 抛错时 tick 不抛错', async () => {
+    const decisionAI = createMockDecisionAI()
+    decisionAI.decide.mockRejectedValue(new Error('LLM 炸了'))
+    const { scheduler } = createScheduler({ decisionAI })
+    await expect(scheduler.tick()).resolves.not.toThrow()
+  })
+
+  it('execute 抛错时 tick 不抛错', async () => {
+    const decisionAI = createMockDecisionAI()
+    decisionAI.decide.mockResolvedValue('种地')
+    const executionAI = createMockExecutionAI()
+    executionAI.execute.mockRejectedValue(new Error('LLM 炸了'))
+    const { scheduler } = createScheduler({ decisionAI, executionAI })
+    await expect(scheduler.tick()).resolves.not.toThrow()
+  })
+
+  it('applyPlan 抛错时 tick 不抛错', async () => {
+    const plan = createPlan('种地')
+    const decisionAI = createMockDecisionAI()
+    decisionAI.decide.mockResolvedValue('种地')
+    const executionAI = createMockExecutionAI()
+    executionAI.execute.mockResolvedValue(plan)
+    const worldEngine = createMockWorldEngine()
+    worldEngine.applyPlan.mockRejectedValue(new Error('世界引擎炸了'))
+    const { scheduler } = createScheduler({ decisionAI, executionAI, worldEngine })
+    await expect(scheduler.tick()).resolves.not.toThrow()
+  })
+})
+
+// ─── 防并发测试 ────────────────────────────────────────────────────
+
+describe('AutonomousScheduler tick - 防并发', () => {
+  it('上一个 tick 未完成时跳过新 tick', async () => {
+    const decisionAI = createMockDecisionAI()
+    // 用一个未完成的 Promise 模拟耗时 LLM 调用
+    let resolveDecide: (val: string) => void
+    decisionAI.decide.mockReturnValue(new Promise<string>((resolve) => {
+      resolveDecide = resolve
+    }))
+    const { scheduler, executionAI } = createScheduler({ decisionAI })
+
+    // 启动第一个 tick（未完成）
+    const tick1 = scheduler.tick()
+    // 启动第二个 tick（应被跳过）
+    await scheduler.tick()
+    expect(executionAI.execute).not.toHaveBeenCalled()
+
+    // 完成第一个 tick
+    resolveDecide!('idle')
+    await tick1
+  })
+})
+
+// ─── start/stop 测试 ──────────────────────────────────────────────
+
+describe('AutonomousScheduler start/stop', () => {
+  it('start 后 stop 能正常停止', () => {
+    const { scheduler } = createScheduler({ tickIntervalMs: 1000 })
+    scheduler.start()
+    scheduler.stop()
+    // 不报错即可
+  })
+
+  it('重复 start 不会创建多个定时器', () => {
+    const { scheduler } = createScheduler({ tickIntervalMs: 1000 })
+    scheduler.start()
+    scheduler.start()
+    scheduler.stop()
+  })
+
+  it('resume 后能恢复 tick', async () => {
+    const { scheduler, decisionAI } = createScheduler()
+    scheduler.pause()
+    await scheduler.tick()
+    expect(decisionAI.decide).not.toHaveBeenCalled()
+
+    scheduler.resume()
+    await scheduler.tick()
+    expect(decisionAI.decide).toHaveBeenCalled()
+  })
+})

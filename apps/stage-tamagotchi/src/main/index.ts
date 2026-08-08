@@ -53,6 +53,12 @@ import { setupSettingsWindowReusableFunc } from './windows/settings'
 import { setupSpotlightWindowManager } from './windows/spotlight'
 import { setupWidgetsWindowManager } from './windows/widgets'
 import { createWorldStateElectronService, setupWorldStateService } from './world-state'
+import { AutonomousScheduler } from './autonomous-scheduler'
+import { createChatStateService } from './chat-state'
+import { DecisionAI } from './decision-ai'
+import { ExecutionAI } from './execution-ai'
+import type { LlmConfig } from './execution-ai'
+import { WorldEngine } from './world-engine'
 
 // TODO: once we refactored eventa to support window-namespaced contexts,
 // we can remove the setMaxListeners call below since eventa will be able to dispatch and
@@ -281,6 +287,58 @@ app.whenReady().then(async () => {
   injeca.invoke({
     dependsOn: { worldState },
     callback: noop,
+  })
+
+  // LLM 配置（环境变量）—— DecisionAI 和 ExecutionAI 共用
+  const llmConfig: LlmConfig = {
+    baseURL: env.OPENAI_BASE_URL ?? 'https://api.openai.com/v1',
+    apiKey: env.OPENAI_API_KEY ?? '',
+    model: env.OPENAI_MODEL ?? 'gpt-4o-mini',
+  }
+
+  // 对话状态服务（P1-T5）：渲染进程通知主进程对话状态，供调度器查询
+  const chatState = injeca.provide('modules:chat-state', {
+    dependsOn: { mainWindow },
+    build: ({ dependsOn }) => {
+      const { context } = createContext(ipcMain, dependsOn.mainWindow)
+      return createChatStateService(context)
+    },
+  })
+
+  // 执行 AI（P1-T3）：收到主 AI 指令 → 读物品描述 → 推断执行计划
+  const executionAI = injeca.provide('modules:execution-ai', {
+    build: () => new ExecutionAI({ config: llmConfig }),
+  })
+
+  // 主 AI 决策器（P1-T5）：读世界状态摘要 → 决定干什么 → 输出指令词
+  const decisionAI = injeca.provide('modules:decision-ai', {
+    build: () => new DecisionAI({ config: llmConfig }),
+  })
+
+  // 世界引擎（P1-T4）：应用执行计划 → 改数据 → 记日志 → 处理延时产出
+  const worldEngine = injeca.provide('modules:world-engine', {
+    dependsOn: { worldState },
+    build: ({ dependsOn }) => new WorldEngine(dependsOn.worldState),
+  })
+
+  // 自主行为调度器（P1-T5）：主 AI 决策 → 执行 AI 推断 → 世界引擎执行
+  const autonomousScheduler = injeca.provide('modules:autonomous-scheduler', {
+    dependsOn: { worldState, worldEngine, executionAI, decisionAI, chatState },
+    build: ({ dependsOn }) => new AutonomousScheduler({
+      worldState: dependsOn.worldState,
+      worldEngine: dependsOn.worldEngine,
+      executionAI: dependsOn.executionAI,
+      decisionAI: dependsOn.decisionAI,
+      chatSendingProvider: () => dependsOn.chatState.isSending(),
+    }),
+  })
+
+  // 启动自主行为调度器
+  injeca.invoke({
+    dependsOn: { autonomousScheduler },
+    callback: ({ autonomousScheduler }) => {
+      autonomousScheduler.start()
+    },
   })
 
   injeca.invoke({

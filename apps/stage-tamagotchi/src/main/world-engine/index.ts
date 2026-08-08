@@ -29,6 +29,8 @@ export class WorldEngine {
   private readonly worldState: WorldStateService
   /** 待触发的延时产出定时器，interruptActivity 时全部取消 */
   private readonly pendingTimers = new Set<ReturnType<typeof setTimeout>>()
+  /** 活动结束定时器，durationMs 到期后让桌宠恢复空闲 */
+  private activityTimer?: ReturnType<typeof setTimeout>
 
   constructor(worldState: WorldStateService) {
     this.worldState = worldState
@@ -131,7 +133,13 @@ export class WorldEngine {
     // 8. 持久化
     await this.worldState.persist()
 
-    // 9. 返回
+    // 9. 注册活动结束定时器——durationMs 到期后让桌宠恢复空闲
+    this.activityTimer = setTimeout(() => {
+      this.activityTimer = undefined
+      this.finishActivity()
+    }, plan.durationMs)
+
+    // 10. 返回
     return {
       success: true,
       message: `${detail}，${result}`,
@@ -145,6 +153,10 @@ export class WorldEngine {
    * 桌宠恢复空闲，不影响已注册的延时产出。
    */
   finishActivity(): void {
+    if (this.activityTimer) {
+      clearTimeout(this.activityTimer)
+      this.activityTimer = undefined
+    }
     this.worldState.updatePet({ activity: null })
     // fire-and-forget：返回类型为 void，persist 异步执行，catch 防止未处理 rejection
     void this.worldState.persist().catch(() => {})
@@ -156,6 +168,12 @@ export class WorldEngine {
    * 取消所有未触发的延时产出，桌宠恢复空闲，记中断日志。
    */
   interruptActivity(): void {
+    // 0. 取消活动结束定时器
+    if (this.activityTimer) {
+      clearTimeout(this.activityTimer)
+      this.activityTimer = undefined
+    }
+
     // 1. 取消所有未触发的 setTimeout
     for (const handle of this.pendingTimers) {
       clearTimeout(handle)

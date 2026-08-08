@@ -12,6 +12,7 @@ import { ContextUpdateStrategy } from '@proj-airi/server-sdk'
 import { nanoid } from 'nanoid'
 
 import { useWorldStateStore } from '../../modules/world-state'
+import { useChatStateBridge } from '../../modules/chat-state-bridge'
 
 const WORLD_STATE_CONTEXT_ID = 'system:world-state'
 
@@ -26,6 +27,9 @@ const WORLD_STATE_CONTEXT_ID = 'system:world-state'
 export function createWorldStateContext(): ContextMessage | null {
   const store = useWorldStateStore()
   store.initialize()
+
+  // 初始化对话状态桥接（首次调用时触发，后续幂等）
+  void useChatStateBridge().initialize()
 
   const text = store.summary
   if (!text)
