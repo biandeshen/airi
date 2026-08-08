@@ -42,7 +42,6 @@ const { trackOnboardingCompleted, trackOnboardingStarted, trackOnboardingStepCom
 const providersStore = useProviderStore()
 
 const providerStore = useProviderConfigStore()
-const { configs: providers } = storeToRefs(providerStore)
 const { allChatProvidersMetadata } = storeToRefs(providersStore)
 const consciousnessStore = useConsciousnessStore()
 const {
@@ -51,7 +50,7 @@ const {
 
 // Popular providers for first-time setup
 const popularProviders = computed(() => {
-  const popular = ['openai', 'azure-openai', 'anthropic', 'amazon-bedrock', 'google-generative-ai', 'groq', 'nvidia', 'openrouter-ai', 'ollama', 'deepseek', 'player2', 'openai-compatible']
+  const popular = ['openai', 'azure-openai', 'anthropic', 'amazon-bedrock', 'google-generative-ai', 'groq', 'nvidia', 'openrouter-ai', 'ollama', 'deepseek', 'opencode-go', 'player2', 'openai-compatible']
   return allChatProvidersMetadata.value
     .filter(provider => popular.includes(provider.id))
     .sort((a, b) => popular.indexOf(a.id) - popular.indexOf(b.id))
@@ -104,10 +103,11 @@ async function saveProviderConfiguration(data: ProviderConfigData) {
     }
   }
 
-  providers.value[selectedProvider.value.id] = {
-    ...providers.value[selectedProvider.value.id],
-    ...config,
-  }
+  // 持久化 provider 配置到 store（写入 settings/providers/configured + status='configured'）。
+  // 之前直接改 configs computed（只读派生值）不会落盘，导致 handleConfigured 读不到 apiKey，
+  // 进而无法触发 electronLlmConfigUpdate 同步到主进程，llm-config.json 不生成。
+  providerStore.ensureProvider(selectedProvider.value.id, selectedProvider.value.id, config)
+  await providerStore.updateProviderConfig(selectedProvider.value.id, config, 'configured')
 
   activeProvider.value = selectedProvider.value.id
 

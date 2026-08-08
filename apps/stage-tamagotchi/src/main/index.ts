@@ -4,7 +4,8 @@ import type { FileLoggerHandle } from './app/file-logger'
 
 import process, { env, platform } from 'node:process'
 
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import messages from '@proj-airi/i18n/locales'
@@ -46,12 +47,21 @@ import { setupChatWindowReusableFunc } from './windows/chat'
 import { isDesktopOverlayEnabled, setupDesktopOverlayWindow } from './windows/desktop-overlay'
 import { setupDevtoolsWindow } from './windows/devtools'
 import { setupEditorWindowManager } from './windows/editor'
+import { setupHomeWindowManager } from './windows/home'
 import { setupMainWindow } from './windows/main'
 import { setupNoticeWindowManager } from './windows/notice'
 import { setupOnboardingWindowManager } from './windows/onboarding'
 import { setupSettingsWindowReusableFunc } from './windows/settings'
 import { setupSpotlightWindowManager } from './windows/spotlight'
 import { setupWidgetsWindowManager } from './windows/widgets'
+import { createWorldStateElectronService, setupWorldStateService } from './world-state'
+import { AutonomousScheduler } from './autonomous-scheduler'
+import { createChatStateService } from './chat-state'
+import { createChatCommandService } from './chat-command'
+import { DecisionAI } from './decision-ai'
+import { ExecutionAI } from './execution-ai'
+import type { LlmConfig } from './execution-ai'
+import { WorldEngine } from './world-engine'
 
 // TODO: once we refactored eventa to support window-namespaced contexts,
 // we can remove the setMaxListeners call below since eventa will be able to dispatch and
@@ -219,6 +229,11 @@ app.whenReady().then(async () => {
     build: ({ dependsOn }) => setupEditorWindowManager(dependsOn),
   })
 
+  const homeWindow = injeca.provide('windows:home', {
+    dependsOn: { serverChannel, i18n },
+    build: ({ dependsOn }) => setupHomeWindowManager(dependsOn),
+  })
+
   const settingsWindow = injeca.provide('windows:settings', {
     dependsOn: { widgetsManager, beatSync, autoUpdater, devtoolsWindow: devtoolsMarkdownStressWindow, serverChannel, godotStageManager, mcpStdioManager, i18n, windowAuthManager, globalShortcut, spotlightWindow },
     build: async ({ dependsOn }) =>
@@ -229,7 +244,7 @@ app.whenReady().then(async () => {
   })
 
   const mainWindow = injeca.provide('windows:main', {
-    dependsOn: { editorWindow, settingsWindow, chatWindow, widgetsManager, noticeWindow, beatSync, autoUpdater, serverChannel, godotStageManager, mcpStdioManager, i18n, onboardingWindowManager, windowAuthManager },
+    dependsOn: { editorWindow, homeWindow, settingsWindow, chatWindow, widgetsManager, noticeWindow, beatSync, autoUpdater, serverChannel, godotStageManager, mcpStdioManager, i18n, onboardingWindowManager, windowAuthManager },
     build: async ({ dependsOn }) => setupMainWindow({
       ...dependsOn,
       onWindowCreated: (window) => {
@@ -263,6 +278,193 @@ app.whenReady().then(async () => {
       callback: noop,
     })
   }
+
+  // 世界状态存储（P1-T1）：主进程单一权威源，通过 eventa 广播给主窗口
+  const worldState = injeca.provide('modules:world-state', {
+    dependsOn: { serverChannel, mainWindow },
+    build: ({ dependsOn }) => {
+      const service = setupWorldStateService()
+      const { context } = createContext(ipcMain, dependsOn.mainWindow)
+      createWorldStateElectronService({ context, service, window: dependsOn.mainWindow })
+      return service
+    },
+  })
+
+  // NOTICE: Separate invoke ensures world-state is eagerly built.
+  // Without this, injeca.start() would skip it because no other provider depends on it.
+  injeca.invoke({
+    dependsOn: { worldState },
+    callback: noop,
+  })
+
+  // 世界切换时自动控制窗口显示/隐藏（P2-T3）：
+  // 切到私有世界 → 打开家园窗口 + 隐藏桌面桌宠
+  // 切回用户世界 → 显示桌面桌宠 + 隐藏家园窗口
+  injeca.invoke({
+    dependsOn: { worldState, homeWindow, mainWindow },
+    callback: ({ worldState, homeWindow, mainWindow }) => {
+      let lastWorld = worldState.getState().currentWorld
+      worldState.subscribe((state) => {
+        if (state.currentWorld === lastWorld) {
+          return
+        }
+        lastWorld = state.currentWorld
+        if (state.currentWorld === 'private') {
+          // 切到私有世界：打开家园窗口，隐藏桌面桌宠
+          void homeWindow.openWindow()
+          if (!mainWindow.isDestroyed()) {
+            mainWindow.hide()
+          }
+        }
+        else {
+          // 切回用户世界：显示桌面桌宠，隐藏家园窗口
+          if (!mainWindow.isDestroyed()) {
+            mainWindow.show()
+          }
+          void homeWindow.hide()
+        }
+      })
+    },
+  })
+
+  // 编辑器窗口也注册 world-state service（P1-T10）：
+  // invoke handler 注册在 ipcMain 上是全局的，任何窗口都能调；
+  // 但 state-changed 事件广播是 per-window 的，editorWindow 需要独立注册才能收到推送
+  injeca.invoke({
+    dependsOn: { worldState, editorWindow },
+    callback: async ({ worldState, editorWindow }) => {
+      const win = await editorWindow.getWindow()
+      const { context } = createContext(ipcMain, win)
+      createWorldStateElectronService({ context, service: worldState, window: win })
+    },
+  })
+
+  // 家园窗口也注册 world-state service（P2-T3）：
+  // homeWindow 需要独立注册才能收到 state-changed 推送
+  injeca.invoke({
+    dependsOn: { worldState, homeWindow },
+    callback: async ({ worldState, homeWindow }) => {
+      const win = await homeWindow.getWindow()
+      const { context } = createContext(ipcMain, win)
+      createWorldStateElectronService({ context, service: worldState, window: win })
+    },
+  })
+
+  // LLM 配置文件路径（onboarding 配置完成后持久化到文件，主进程读取）
+  const llmConfigPath = join(app.getPath('userData'), 'llm-config.json')
+
+  // 从配置文件读 LLM 配置，fallback 到环境变量
+  function getLlmConfig(): LlmConfig {
+    try {
+      const data = readFileSync(llmConfigPath, 'utf8')
+      const config = JSON.parse(data)
+      return {
+        baseURL: config.baseURL || env.OPENAI_BASE_URL || 'https://api.openai.com/v1',
+        apiKey: config.apiKey || env.OPENAI_API_KEY || '',
+        model: config.model || env.OPENAI_MODEL || 'gpt-4o-mini',
+      }
+    }
+    catch {
+      return {
+        baseURL: env.OPENAI_BASE_URL ?? 'https://api.openai.com/v1',
+        apiKey: env.OPENAI_API_KEY ?? '',
+        model: env.OPENAI_MODEL ?? 'gpt-4o-mini',
+      }
+    }
+  }
+
+  // AI 实例引用（配置更新时热更新）
+  let decisionAIRef: DecisionAI | null = null
+  let executionAIRef: ExecutionAI | null = null
+
+  // 执行 AI（P1-T3）：收到主 AI 指令 → 读物品描述 → 推断执行计划
+  const executionAI = injeca.provide('modules:execution-ai', {
+    build: () => {
+      executionAIRef = new ExecutionAI({ config: getLlmConfig() })
+      return executionAIRef
+    },
+  })
+
+  // 主 AI 决策器（P1-T5）：读世界状态摘要 → 决定干什么 → 输出指令词
+  const decisionAI = injeca.provide('modules:decision-ai', {
+    build: () => {
+      decisionAIRef = new DecisionAI({ config: getLlmConfig() })
+      return decisionAIRef
+    },
+  })
+
+  // LLM 配置更新 handler（onboarding 配置完成后从渲染进程调用，热更新 AI 实例）
+  ipcMain.handle('eventa:invoke:electron:llm-config:update', async (_event, payload: { baseURL: string, apiKey: string, model: string }) => {
+    try {
+      writeFileSync(llmConfigPath, JSON.stringify(payload, null, 2), 'utf8')
+      decisionAIRef?.updateConfig(payload)
+      executionAIRef?.updateConfig(payload)
+      console.log('[llm-config] Updated:', { model: payload.model, baseURL: payload.baseURL })
+      return { success: true }
+    }
+    catch (e) {
+      console.error('[llm-config] Update failed:', e)
+      return { success: false }
+    }
+  })
+
+  // 世界引擎（P1-T4）：应用执行计划 → 改数据 → 记日志 → 处理延时产出
+  const worldEngine = injeca.provide('modules:world-engine', {
+    dependsOn: { worldState },
+    build: ({ dependsOn }) => new WorldEngine(dependsOn.worldState),
+  })
+
+  // 对话状态服务（P1-T5 + P1-T6）：渲染进程通知主进程对话状态；
+  // sending 变 true 且桌宠活动中时，调 worldEngine.interruptActivity() 中断
+  const chatState = injeca.provide('modules:chat-state', {
+    dependsOn: { mainWindow, worldState, worldEngine },
+    build: ({ dependsOn }) => {
+      const { context } = createContext(ipcMain, dependsOn.mainWindow)
+      return createChatStateService(context, {
+        worldState: dependsOn.worldState,
+        worldEngine: dependsOn.worldEngine,
+      })
+    },
+  })
+
+  // 对话指令服务（P1-T13）：用户消息 → ExecutionAI → WorldEngine，跳过 DecisionAI
+  const chatCommand = injeca.provide('modules:chat-command', {
+    dependsOn: { mainWindow, worldState, executionAI, worldEngine },
+    build: ({ dependsOn }) => {
+      const { context } = createContext(ipcMain, dependsOn.mainWindow)
+      return createChatCommandService(context, {
+        worldState: dependsOn.worldState,
+        executionAI: dependsOn.executionAI,
+        worldEngine: dependsOn.worldEngine,
+      })
+    },
+  })
+
+  // 自主行为调度器（P1-T5）：主 AI 决策 → 执行 AI 推断 → 世界引擎执行
+  const autonomousScheduler = injeca.provide('modules:autonomous-scheduler', {
+    dependsOn: { worldState, worldEngine, executionAI, decisionAI, chatState },
+    build: ({ dependsOn }) => new AutonomousScheduler({
+      worldState: dependsOn.worldState,
+      worldEngine: dependsOn.worldEngine,
+      executionAI: dependsOn.executionAI,
+      decisionAI: dependsOn.decisionAI,
+      chatSendingProvider: () => dependsOn.chatState.isSending(),
+    }),
+  })
+
+  // 启动自主行为调度器
+  injeca.invoke({
+    dependsOn: { autonomousScheduler },
+    callback: ({ autonomousScheduler }) => {
+      autonomousScheduler.start()
+    },
+  })
+
+  // eager build chat-command（P1-T13）：确保 eventa handler 被注册
+  injeca.invoke({
+    dependsOn: { chatCommand },
+    callback: noop,
+  })
 
   injeca.invoke({
     dependsOn: { mainWindow, tray, serverChannel, airiHttpServer, godotStageManager, pluginHost, mcpStdioManager, onboardingWindow: onboardingWindowManager, widgetsWindow: widgetsManager, spotlightWindow, artistryConfig },

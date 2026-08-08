@@ -32,6 +32,15 @@ docs:
   'logging-in': 登录中...
   'account': 账号
   'logout': 退出登录
+  'open-editor': 打开编辑器
+  'open-home': 打开家园
+  'switch-to-wallpaper-mode': 切换到壁纸模式
+  'switch-to-floating-mode': 切换到悬浮窗模式
+  group:
+    'core': 核心交互
+    'create': 创造
+    'settings': 设置
+    'developer': 开发者
 widgets:
   close: 关闭小部件
   empty:

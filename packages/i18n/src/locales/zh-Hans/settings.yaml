@@ -1301,6 +1301,9 @@ pages:
       openai-compatible:
         description: OpenAI 兼容 API
         title: OpenAI 兼容 API
+      opencode-go:
+        description: opencode.ai/zen/go — 低成本开源模型订阅服务
+        title: OpenCode Go
       nvidia:
         description: build.nvidia.com
         title: NVIDIA NIM

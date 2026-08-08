@@ -8,6 +8,7 @@ import type { GodotStageManager } from '../../services/airi/godot-stage'
 import type { McpStdioManager } from '../../services/airi/mcp-servers'
 import type { AutoUpdater } from '../../services/electron/auto-updater'
 import type { EditorWindowManager } from '../editor'
+import type { HomeWindowManager } from '../home'
 import type { NoticeWindowManager } from '../notice'
 import type { OnboardingWindowManager } from '../onboarding'
 import type { SettingsWindowManager } from '../settings'
@@ -52,6 +53,7 @@ type AppConfig = InferOutput<typeof appConfigSchema>
 
 export async function setupMainWindow(params: {
   editorWindow: EditorWindowManager
+  homeWindow: HomeWindowManager
   settingsWindow: SettingsWindowManager
   chatWindow: () => Promise<BrowserWindow>
   widgetsManager: WidgetsWindowManager
@@ -178,6 +180,7 @@ export async function setupMainWindow(params: {
   await setupMainWindowElectronInvokes({
     window,
     editorWindow: params.editorWindow,
+    homeWindow: params.homeWindow,
     settingsWindow: params.settingsWindow,
     chatWindow: params.chatWindow,
     widgetsManager: params.widgetsManager,

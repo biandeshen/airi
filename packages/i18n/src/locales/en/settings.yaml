@@ -1356,6 +1356,9 @@ pages:
       openai-compatible:
         description: OpenAI Compatible
         title: OpenAI Compatible
+      opencode-go:
+        description: opencode.ai/zen/go — Low-cost open-source model subscription
+        title: OpenCode Go
       nvidia:
         description: build.nvidia.com
         title: NVIDIA NIM

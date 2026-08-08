@@ -18,7 +18,13 @@ export async function setupBeatSync() {
 
   protectPrivilegedWindowNavigation(window)
 
-  await load(window, baseUrl(resolve(getElectronMainDirname(), '..', 'renderer'), 'beat-sync.html'))
+  // beat-sync 是音频后台窗口，加载失败不应阻塞主窗口/onboarding 启动
+  try {
+    await load(window, baseUrl(resolve(getElectronMainDirname(), '..', 'renderer'), 'beat-sync.html'))
+  }
+  catch (error) {
+    console.warn('[beat-sync] Failed to load beat-sync page, continuing without it:', error)
+  }
 
   initScreenCaptureForWindow(window)
 

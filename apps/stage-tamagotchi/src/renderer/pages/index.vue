@@ -36,7 +36,9 @@ import { toast } from 'vue-sonner'
 
 import ControlsIsland from '../components/stage-islands/controls-island/index.vue'
 import ResourceStatusIsland from '../components/stage-islands/resource-status-island/index.vue'
+import PetStatusIsland from '../components/stage-islands/pet-status-island/index.vue'
 import StatusIsland from '../components/stage-islands/status-island/index.vue'
+import WorldItemLayer from '../components/world-item-layer/index.vue'
 
 import { electronOpenOnboarding } from '../../shared/eventa'
 import { modelSettingsRuntimeSnapshotChannelName } from '../../shared/model-settings-runtime'
@@ -743,6 +745,7 @@ const cursorPosition = computed(() => ({
         ]"
       >
         <StatusIsland v-if="IS_DEV" ref="statusIslandRef" />
+        <PetStatusIsland />
         <ResourceStatusIsland />
         <WidgetStage
           ref="widgetStageRef"
@@ -752,6 +755,7 @@ const cursorPosition = computed(() => ({
           :cursor-position="cursorPosition"
           :paused="stagePaused"
         />
+        <WorldItemLayer />
         <HoloCoupon />
         <ControlsIsland ref="controlsIslandRef" />
       </div>
