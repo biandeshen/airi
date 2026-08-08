@@ -116,7 +116,11 @@ export class WorldEngine {
       }
     }
 
-    // 6. 设桌宠状态
+    // 6. 累加货币产出（P1-T7）+ 设桌宠状态
+    if (plan.currencyProduce > 0) {
+      const currentCurrency = this.worldState.getState().pet.currency
+      this.worldState.updatePet({ currency: currentCurrency + plan.currencyProduce })
+    }
     this.worldState.updatePet({ activity: plan.action })
 
     // 7. 记日志
@@ -227,6 +231,10 @@ function buildResult(plan: ExecutionPlan): string {
 
   for (const t of plan.terrainChanges) {
     parts.push(`${t.name}→${t.newState}`)
+  }
+
+  if (plan.currencyProduce > 0) {
+    parts.push(`货币+${plan.currencyProduce}`)
   }
 
   if (parts.length === 0) {

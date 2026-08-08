@@ -96,6 +96,7 @@ describe('ExecutionAI.execute', () => {
       produce: [{ name: '作物', description: '长成的作物', count: 1, delayMs: 5000 }],
       terrainChanges: [{ itemId: 'item_001', name: '农田', newState: '生长中' }],
       durationMs: 3000,
+      currencyProduce: 0,
     })
     const ai = new ExecutionAI({ config: LLM_CONFIG, fetchFn: mockFetchOk(llmText) })
 
@@ -143,6 +144,7 @@ describe('ExecutionAI.execute', () => {
       produce: [{ name: '矿石', description: '从矿山挖出的矿石', count: 1 }],
       terrainChanges: [{ itemId: 'item_002', name: '矿山', newState: '矿石-1' }],
       durationMs: 5000,
+      currencyProduce: 0,
     })
     const ai = new ExecutionAI({ config: LLM_CONFIG, fetchFn: mockFetchOk(llmText) })
 
@@ -163,6 +165,7 @@ describe('ExecutionAI.execute', () => {
       produce: [{ name: '作物', description: '作物', count: 1, delayMs: 5000 }],
       terrainChanges: [{ itemId: 'item_001', name: '农田', newState: '生长中' }],
       durationMs: 3000,
+      currencyProduce: 0,
     }
     // LLM 常把 JSON 包在代码块里，前后还带解释文字
     const llmText = `好的，我来推断执行计划：\n\`\`\`json\n${JSON.stringify(plan, null, 2)}\n\`\`\`\n以上就是计划。`
@@ -228,6 +231,7 @@ describe('ExecutionAI.execute', () => {
       produce: [],
       terrainChanges: [],
       durationMs: 1000,
+      currencyProduce: 0,
     })
     const ai = new ExecutionAI({ config: LLM_CONFIG, fetchFn: mockFetchOk(llmText) })
 
@@ -247,6 +251,7 @@ describe('ExecutionAI.execute', () => {
       produce: [],
       terrainChanges: [],
       durationMs: 1000,
+      currencyProduce: 0,
     })
     const ai = new ExecutionAI({ config: LLM_CONFIG, fetchFn: mockFetchOk(llmText) })
 
@@ -330,6 +335,7 @@ describe('ExecutionAI.execute', () => {
       produce: [],
       terrainChanges: [],
       durationMs: 2000,
+      currencyProduce: 0,
     })
     const ai = new ExecutionAI({ config: LLM_CONFIG, fetchFn: mockFetchOk(llmText) })
 
@@ -418,6 +424,7 @@ describe('validateResult', () => {
       produce: [{ name: '作物', description: '作物', count: 1, delayMs: 5000 }],
       terrainChanges: [{ itemId: 'item_001', name: '农田', newState: '生长中' }],
       durationMs: 3000,
+      currencyProduce: 0,
     }
     const result = validateResult(parsed, world)
     expect(result.status).toBe('ok')
@@ -437,6 +444,7 @@ describe('validateResult', () => {
       produce: [{ name: '作物', count: 1 }],
       terrainChanges: [],
       durationMs: 1000,
+      currencyProduce: 0,
     }
     expect(validateResult(parsed, world).status).toBe('rejected')
   })
@@ -476,6 +484,7 @@ describe('validateResult', () => {
       produce: [{ name: '作物', description: '作物', count: 1, delayMs: 0 }],
       terrainChanges: [],
       durationMs: 1000,
+      currencyProduce: 0,
     }
     const result = validateResult(parsed, world)
     expect(result.status).toBe('ok')
@@ -492,6 +501,7 @@ describe('validateResult', () => {
       produce: [{ name: '作物', description: '作物', count: 1 }],
       terrainChanges: [],
       durationMs: 1000,
+      currencyProduce: 0,
     }
     const result = validateResult(parsed, world)
     expect(result.status).toBe('ok')
@@ -508,8 +518,76 @@ describe('validateResult', () => {
       produce: [],
       terrainChanges: [{ itemId: 'item_999', name: '不存在', newState: 'x' }],
       durationMs: 1000,
+      currencyProduce: 0,
     }
     expect(validateResult(parsed, world).status).toBe('rejected')
+  })
+
+  it('currencyProduce 为正整数时正常返回', () => {
+    const parsed = {
+      status: 'ok',
+      action: '钓鱼',
+      consume: [],
+      produce: [{ name: '鱼', description: '钓上来的鱼', count: 1 }],
+      terrainChanges: [],
+      durationMs: 5000,
+      currencyProduce: 8,
+    }
+    const result = validateResult(parsed, world)
+    expect(result.status).toBe('ok')
+    if (result.status === 'ok') {
+      expect(result.currencyProduce).toBe(8)
+    }
+  })
+
+  it('currencyProduce 缺省时归 0', () => {
+    const parsed = {
+      status: 'ok',
+      action: '种地',
+      consume: [],
+      produce: [],
+      terrainChanges: [],
+      durationMs: 3000,
+    }
+    const result = validateResult(parsed, world)
+    expect(result.status).toBe('ok')
+    if (result.status === 'ok') {
+      expect(result.currencyProduce).toBe(0)
+    }
+  })
+
+  it('currencyProduce 为负数时归 0（容错不拒绝）', () => {
+    const parsed = {
+      status: 'ok',
+      action: '种地',
+      consume: [],
+      produce: [],
+      terrainChanges: [],
+      durationMs: 3000,
+      currencyProduce: -5,
+    }
+    const result = validateResult(parsed, world)
+    expect(result.status).toBe('ok')
+    if (result.status === 'ok') {
+      expect(result.currencyProduce).toBe(0)
+    }
+  })
+
+  it('currencyProduce 为小数时归 0（容错不拒绝）', () => {
+    const parsed = {
+      status: 'ok',
+      action: '种地',
+      consume: [],
+      produce: [],
+      terrainChanges: [],
+      durationMs: 3000,
+      currencyProduce: 3.7,
+    }
+    const result = validateResult(parsed, world)
+    expect(result.status).toBe('ok')
+    if (result.status === 'ok') {
+      expect(result.currencyProduce).toBe(0)
+    }
   })
 })
 

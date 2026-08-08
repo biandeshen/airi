@@ -62,6 +62,8 @@ export interface ExecutionPlan {
   terrainChanges: TerrainChangeEntry[]
   /** 活动持续时间（毫秒），世界引擎据此驱动桌宠动作时长 */
   durationMs: number
+  /** 活动产出的货币数量（P1-T7），非负整数，0 表示无货币产出（如发呆） */
+  currencyProduce: number
 }
 
 /**

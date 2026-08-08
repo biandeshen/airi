@@ -296,15 +296,6 @@ app.whenReady().then(async () => {
     model: env.OPENAI_MODEL ?? 'gpt-4o-mini',
   }
 
-  // 对话状态服务（P1-T5）：渲染进程通知主进程对话状态，供调度器查询
-  const chatState = injeca.provide('modules:chat-state', {
-    dependsOn: { mainWindow },
-    build: ({ dependsOn }) => {
-      const { context } = createContext(ipcMain, dependsOn.mainWindow)
-      return createChatStateService(context)
-    },
-  })
-
   // 执行 AI（P1-T3）：收到主 AI 指令 → 读物品描述 → 推断执行计划
   const executionAI = injeca.provide('modules:execution-ai', {
     build: () => new ExecutionAI({ config: llmConfig }),
@@ -319,6 +310,19 @@ app.whenReady().then(async () => {
   const worldEngine = injeca.provide('modules:world-engine', {
     dependsOn: { worldState },
     build: ({ dependsOn }) => new WorldEngine(dependsOn.worldState),
+  })
+
+  // 对话状态服务（P1-T5 + P1-T6）：渲染进程通知主进程对话状态；
+  // sending 变 true 且桌宠活动中时，调 worldEngine.interruptActivity() 中断
+  const chatState = injeca.provide('modules:chat-state', {
+    dependsOn: { mainWindow, worldState, worldEngine },
+    build: ({ dependsOn }) => {
+      const { context } = createContext(ipcMain, dependsOn.mainWindow)
+      return createChatStateService(context, {
+        worldState: dependsOn.worldState,
+        worldEngine: dependsOn.worldEngine,
+      })
+    },
   })
 
   // 自主行为调度器（P1-T5）：主 AI 决策 → 执行 AI 推断 → 世界引擎执行

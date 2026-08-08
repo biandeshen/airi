@@ -261,6 +261,9 @@ export function validateResult(parsed: unknown, worldState: WorldState): Executi
     return reject('执行计划的 terrainChanges 字段格式错误')
   }
 
+  // 归一化 currencyProduce（P1-T7）：非负整数，缺省归 0
+  const currencyProduce = toNonNegativeInt(obj.currencyProduce) ?? 0
+
   // 防幻觉：consume 中的 itemId 必须在世界状态中真实存在
   const existingIds = new Set(worldState.items.map(item => item.id))
   for (const entry of consume) {
@@ -288,6 +291,7 @@ export function validateResult(parsed: unknown, worldState: WorldState): Executi
     produce,
     terrainChanges,
     durationMs,
+    currencyProduce,
   }
   return plan
 }

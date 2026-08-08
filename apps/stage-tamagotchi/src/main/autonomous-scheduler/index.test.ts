@@ -55,6 +55,7 @@ function createPlan(action: string): ExecutionPlan {
     produce: [],
     terrainChanges: [],
     durationMs: 3000,
+    currencyProduce: 0,
   }
 }
 

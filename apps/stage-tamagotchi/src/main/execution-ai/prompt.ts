@@ -17,11 +17,12 @@ export const EXECUTION_AI_SYSTEM_PROMPT = `你是一个活动执行 AI。你的�
 6. produce 中的物品是新生成的，只需给出名字和描述
 7. terrainChanges 用于改变地形类物品的状态（如农田变为「生长中」）
 8. durationMs 为活动持续毫秒数，一般取 1000-10000 之间的合理值
+9. currencyProduce 为活动产出的货币数量，干活类活动（种地/钓鱼/挖矿）给 1-10 的合理值，发呆类给 0
 
 请只返回 JSON，不要返回任何其他内容。返回格式如下：
 
 执行成功：
-{"status":"ok","action":"动作描述","consume":[{"itemId":"item_xxx","name":"物品名","count":1}],"produce":[{"name":"产出名","description":"产出描述","count":1,"delayMs":5000}],"terrainChanges":[{"itemId":"item_xxx","name":"物品名","newState":"生长中"}],"durationMs":3000}
+{"status":"ok","action":"动作描述","consume":[{"itemId":"item_xxx","name":"物品名","count":1}],"produce":[{"name":"产出名","description":"产出描述","count":1,"delayMs":5000}],"terrainChanges":[{"itemId":"item_xxx","name":"物品名","newState":"生长中"}],"durationMs":3000,"currencyProduce":5}
 
 执行拒绝：
 {"status":"rejected","reason":"拒绝原因"}`

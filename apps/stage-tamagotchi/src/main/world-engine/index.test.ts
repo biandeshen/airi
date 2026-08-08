@@ -37,6 +37,7 @@ function makePlan(overrides: Partial<ExecutionPlan> = {}): ExecutionPlan {
     produce: [{ name: '作物', description: '长成的作物', count: 1, delayMs: 5000 }],
     terrainChanges: [{ itemId: 'item_001', name: '农田', newState: '生长中' }],
     durationMs: 3000,
+    currencyProduce: 0,
     ...overrides,
   }
 }
@@ -136,6 +137,56 @@ describe('WorldEngine.applyPlan 正常执行', () => {
     expect(service.getState().pet.activity).toBe('发呆')
     expect(service.getState().items).toHaveLength(0)
     expect(service.getState().log).toHaveLength(1)
+  })
+
+  it('currencyProduce 累加到桌宠货币余额', async () => {
+    const { service, tmpDir } = createServiceWithFarm()
+    tmpDirs.push(tmpDir)
+    const engine = new WorldEngine(service)
+
+    // 初始货币为 0
+    expect(service.getState().pet.currency).toBe(0)
+
+    const plan = makePlan({
+      action: '钓鱼',
+      consume: [],
+      produce: [{ name: '鱼', description: '钓上来的鱼', count: 1 }],
+      terrainChanges: [],
+      durationMs: 2000,
+      currencyProduce: 7,
+    })
+
+    const result = await engine.applyPlan(plan)
+    expect(result.success).toBe(true)
+
+    // 货币累加
+    const state = service.getState()
+    expect(state.pet.currency).toBe(7)
+
+    // 日志 result 包含货币产出
+    expect(state.log[0]!.result).toContain('货币+7')
+  })
+
+  it('currencyProduce 为 0 时不改货币余额', async () => {
+    const { service, tmpDir } = createServiceWithFarm()
+    tmpDirs.push(tmpDir)
+    const engine = new WorldEngine(service)
+
+    // 先手动设一个非零余额
+    service.updatePet({ currency: 100 })
+
+    const plan = makePlan({
+      action: '发呆',
+      consume: [],
+      produce: [],
+      terrainChanges: [],
+      durationMs: 1000,
+      currencyProduce: 0,
+    })
+
+    const result = await engine.applyPlan(plan)
+    expect(result.success).toBe(true)
+    expect(service.getState().pet.currency).toBe(100)
   })
 })
 

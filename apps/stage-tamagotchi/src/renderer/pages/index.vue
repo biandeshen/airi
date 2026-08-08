@@ -36,6 +36,7 @@ import { toast } from 'vue-sonner'
 
 import ControlsIsland from '../components/stage-islands/controls-island/index.vue'
 import ResourceStatusIsland from '../components/stage-islands/resource-status-island/index.vue'
+import PetStatusIsland from '../components/stage-islands/pet-status-island/index.vue'
 import StatusIsland from '../components/stage-islands/status-island/index.vue'
 
 import { electronOpenOnboarding } from '../../shared/eventa'
@@ -743,6 +744,7 @@ const cursorPosition = computed(() => ({
         ]"
       >
         <StatusIsland v-if="IS_DEV" ref="statusIslandRef" />
+        <PetStatusIsland />
         <ResourceStatusIsland />
         <WidgetStage
           ref="widgetStageRef"
