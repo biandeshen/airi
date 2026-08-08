@@ -14,6 +14,8 @@ import {
   electronWindowClose,
   electronWindowLifecycleChanged,
   electronWindowSetAlwaysOnTop,
+  electronGetDesktopMode,
+  electronSetDesktopMode,
 } from '../../../shared/eventa'
 import { onAppBeforeQuit, onAppWindowAllClosed } from '../../libs/bootkit/lifecycle'
 import { resizeWindowByDelta } from '../../windows/shared/window'
@@ -89,6 +91,27 @@ export function createWindowService(params: { context: ReturnType<typeof createC
         params.window.setAlwaysOnTop(false)
       }
     }
+  })
+
+  let currentDesktopMode: 'floating' | 'wallpaper' = 'floating'
+
+  function applyDesktopMode(mode: 'floating' | 'wallpaper') {
+    currentDesktopMode = mode
+    if (mode === 'wallpaper') {
+      // 可交互壁纸：不置顶（置于应用之下）+ 点击穿透（不遮挡应用，交互受限）
+      params.window.setAlwaysOnTop(false)
+      params.window.setIgnoreMouseEvents(true, { forward: true })
+    }
+    else {
+      // 悬浮窗：置顶 + 正常接收鼠标（交互优先）
+      params.window.setAlwaysOnTop(true, 'screen-saver', 1)
+      params.window.setIgnoreMouseEvents(false)
+    }
+  }
+
+  defineInvokeHandler(params.context, electronGetDesktopMode, () => currentDesktopMode)
+  defineInvokeHandler(params.context, electronSetDesktopMode, (mode) => {
+    if (mode) applyDesktopMode(mode)
   })
 
   defineInvokeHandler(params.context, electron.window.setVibrancy, (vibrancy, options) => {

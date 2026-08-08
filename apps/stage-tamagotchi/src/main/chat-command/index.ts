@@ -39,7 +39,7 @@ export function createChatCommandService(
 
   const cleanup = defineInvokeHandler(context, chatCommandExecute, async ({ message }) => {
     try {
-      const state = worldState.getState()
+      const state = worldState.getCurrentWorldState()
 
       // 桌宠正在活动中 → 先中断当前活动
       if (state.pet.activity != null) {

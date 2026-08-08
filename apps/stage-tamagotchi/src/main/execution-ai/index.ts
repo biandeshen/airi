@@ -55,7 +55,7 @@ export interface ExecutionAIOptions {
  * 返回的 ExecutionResult 交给世界引擎应用，或把拒绝原因回传主 AI 重新决策。
  */
 export class ExecutionAI {
-  private readonly config: LlmConfig
+  private config: LlmConfig
   private readonly fetchFn: FetchFn
   private readonly systemPrompt: string
   private readonly timeoutMs: number
@@ -65,7 +65,13 @@ export class ExecutionAI {
     this.config = options.config
     this.fetchFn = options.fetchFn ?? fetch
     this.systemPrompt = options.systemPrompt ?? EXECUTION_AI_SYSTEM_PROMPT
-    this.timeoutMs = options.timeoutMs ?? 30_000
+    this.timeoutMs = options.timeoutMs ?? 90_000
+  }
+
+  /** 运行时更新 LLM 配置（onboarding 配置变更后热更新，无需重启） */
+  updateConfig(config: LlmConfig): void {
+    this.config = config
+    this.log.log('LLM config updated')
   }
 
   /**
@@ -116,6 +122,8 @@ export class ExecutionAI {
           stream: false,
           // 降低随机性，执行推断需要稳定输出
           temperature: 0.2,
+          // 推理模型需要足够 token 输出 reasoning + content
+          max_tokens: 4000,
         }),
         signal: controller.signal,
       })

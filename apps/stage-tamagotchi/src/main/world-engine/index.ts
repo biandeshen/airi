@@ -45,7 +45,7 @@ export class WorldEngine {
    * @returns 应用结果（成功 / 失败 + 待产出列表）
    */
   async applyPlan(plan: ExecutionPlan): Promise<ApplyResult> {
-    const state = this.worldState.getState()
+    const state = this.worldState.getCurrentWorldState()
 
     // 1. 校验：检查 consume 的物品是否存在且数量够
     for (const entry of plan.consume) {
@@ -79,16 +79,16 @@ export class WorldEngine {
       const item = state.items.find(it => it.id === entry.itemId)!
       const newCount = item.count - entry.count
       if (newCount <= 0) {
-        this.worldState.removeItem(entry.itemId)
+        this.worldState.removeCurrentWorldItem(entry.itemId)
       }
       else {
-        this.worldState.updateItem(entry.itemId, { count: newCount })
+        this.worldState.updateCurrentWorldItem(entry.itemId, { count: newCount })
       }
     }
 
     // 3. 改地形
     for (const entry of plan.terrainChanges) {
-      this.worldState.updateItem(entry.itemId, { state: entry.newState })
+      this.worldState.updateCurrentWorldItem(entry.itemId, { state: entry.newState })
     }
 
     // 4 & 5. 产出：立即产出直接 addItem，延时产出用 setTimeout 注册
@@ -96,7 +96,7 @@ export class WorldEngine {
     for (const entry of plan.produce) {
       if (!entry.delayMs || entry.delayMs <= 0) {
         // 立即产出，放在桌宠下方
-        this.worldState.addItem({
+        this.worldState.addCurrentWorldItem({
           name: entry.name,
           description: entry.description,
           x: petX,
@@ -115,7 +115,7 @@ export class WorldEngine {
         })
         const handle = setTimeout(() => {
           this.pendingTimers.delete(handle)
-          this.worldState.addItem({
+          this.worldState.addCurrentWorldItem({
             name: entry.name,
             description: entry.description,
             x: petX,
@@ -140,7 +140,7 @@ export class WorldEngine {
     const result = buildResult(plan)
     this.worldState.addLog({
       time: new Date().toISOString(),
-      world: 'user',
+      world: state.currentWorld,
       action: plan.action,
       detail,
       result,
@@ -179,6 +179,51 @@ export class WorldEngine {
   }
 
   /**
+   * 启动一个原生小动作（P3-T5）。
+   *
+   * 主 AI 决策为 idle 时，桌宠在用户世界执行一个无消耗产出的原生小动作
+   * （观察/摆弄某物品、发呆等），避免在用户世界显得过空。
+   * 与 applyPlan 不同，本方法不消耗、不产出、不改货币、不改地形，
+   * 只设置活动状态、可选的桌宠移动、记日志，并复用活动定时器驱动活动结束。
+   *
+   * @param action 小动作描述，如「观察小盆栽」
+   * @param targetItemId 可选，目标物品 id（存在则桌宠移动到其旁边）
+   * @param durationMs 小动作时长（毫秒），默认 5 秒
+   */
+  async startNativeActivity(action: string, targetItemId?: string, durationMs = 5000): Promise<void> {
+    const state = this.worldState.getCurrentWorldState()
+
+    // 移动桌宠到目标物品旁边（P1-T16 同款逻辑）
+    if (targetItemId) {
+      const target = state.items.find(it => it.id === targetItemId)
+      if (target) {
+        this.worldState.updatePet({ x: target.x - 1, y: target.y, facing: 'right' })
+      }
+    }
+
+    // 设置活动状态
+    this.worldState.updatePet({ activity: action })
+
+    // 记日志
+    this.worldState.addLog({
+      time: new Date().toISOString(),
+      world: state.currentWorld,
+      action,
+      detail: '原生小动作',
+      result: '完成',
+    })
+
+    // 持久化
+    await this.worldState.persist()
+
+    // 注册活动结束定时器——复用 finishActivity 恢复空闲
+    this.activityTimer = setTimeout(() => {
+      this.activityTimer = undefined
+      this.finishActivity()
+    }, durationMs)
+  }
+
+  /**
    * 中断当前活动（用户说话时调用）。
    *
    * 取消所有未触发的延时产出，桌宠恢复空闲，记中断日志。
@@ -202,7 +247,7 @@ export class WorldEngine {
     // 3. 记日志
     this.worldState.addLog({
       time: new Date().toISOString(),
-      world: 'user',
+      world: this.worldState.getState().currentWorld,
       action: '中断',
       detail: '用户打断',
       result: '延时产出已取消',

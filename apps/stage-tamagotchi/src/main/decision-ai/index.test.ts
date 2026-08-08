@@ -150,7 +150,7 @@ describe('DecisionAI.decide', () => {
     expect(body.messages[0].role).toBe('system')
     expect(body.messages[1].role).toBe('user')
     expect(body.stream).toBe(false)
-    expect(body.max_tokens).toBe(50)
+    expect(body.max_tokens).toBe(500)
   })
 
   it('请求 header 包含 Authorization', async () => {

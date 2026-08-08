@@ -5,11 +5,9 @@
 // 命名沿用 airi 既有约定：eventa:event:* 为推送，eventa:invoke:* 为调用。
 // 单独放在本模块文件中，不修改 shared/eventa/index.ts，保持只新增文件。
 
-import type { WorldItem, WorldState, PetState } from './types'
+import type { AddItemInput, PetState, PrivateWorldState, WorldItem, WorldState } from './types'
 
 import { defineEventa, defineInvokeEventa } from '@moeru/eventa'
-
-import type { AddItemInput } from './types'
 
 /**
  * 世界状态变更事件。
@@ -32,3 +30,26 @@ export const worldStateUpdateItem = defineInvokeEventa<WorldItem | null, { id: s
 
 /** 渲染进程请求更新桌宠状态，返回更新后的桌宠状态 */
 export const worldStateUpdatePet = defineInvokeEventa<PetState, Partial<PetState>>('eventa:invoke:world:pet:update')
+
+// ─── 私有世界（P2-T1）─────────────────────────────────────────────
+
+/** 私有世界状态变更事件（独立于 worldStateChanged，只推送私有世界部分） */
+export const privateWorldStateChanged = defineEventa<PrivateWorldState>('eventa:event:world:private-state-changed')
+
+/** 渲染进程请求获取私有世界状态 */
+export const privateWorldGet = defineInvokeEventa<PrivateWorldState>('eventa:invoke:world:private:get')
+
+/** 渲染进程请求添加私有世界物品 */
+export const privateWorldAddItem = defineInvokeEventa<WorldItem, AddItemInput>('eventa:invoke:world:private-item:add')
+
+/** 渲染进程请求删除私有世界物品 */
+export const privateWorldRemoveItem = defineInvokeEventa<boolean, { id: string }>('eventa:invoke:world:private-item:remove')
+
+/** 渲染进程请求更新私有世界物品 */
+export const privateWorldUpdateItem = defineInvokeEventa<WorldItem | null, { id: string, changes: Partial<WorldItem> }>('eventa:invoke:world:private-item:update')
+
+/** 渲染进程请求切换世界（P2-T2 用，P2-T1 先注册契约） */
+export const worldSwitch = defineInvokeEventa<boolean, { world: 'user' | 'private' }>('eventa:invoke:world:switch')
+
+/** 渲染进程请求解锁蓝图（P2-T6） */
+export const privateWorldUnlockBlueprint = defineInvokeEventa<{ success: boolean, message: string }, { blueprintId: string }>('eventa:invoke:world:private:unlock-blueprint')

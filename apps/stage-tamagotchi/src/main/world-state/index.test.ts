@@ -27,10 +27,12 @@ const { WorldStateService, createDefaultWorldState } = await import('./index')
 describe('WorldStateService', () => {
   let tmpDir: string
   let statePath: string
+  let privatePath: string
 
   beforeEach(() => {
     tmpDir = mkdtempSync(join(tmpdir(), 'world-state-'))
     statePath = join(tmpDir, 'state.json')
+    privatePath = join(tmpDir, 'private-world.json')
   })
 
   afterEach(() => {
@@ -38,7 +40,7 @@ describe('WorldStateService', () => {
   })
 
   it('初始状态为默认世界状态', () => {
-    const service = new WorldStateService({ resolveFilePath: () => statePath })
+    const service = new WorldStateService({ resolveFilePath: () => statePath, resolvePrivateWorldPath: () => privatePath })
     const state = service.getState()
     expect(state.currentWorld).toBe('user')
     expect(state.items).toEqual([])
@@ -47,7 +49,7 @@ describe('WorldStateService', () => {
   })
 
   it('addItem 添加物品并自动生成递增 id，同时通知订阅者', () => {
-    const service = new WorldStateService({ resolveFilePath: () => statePath })
+    const service = new WorldStateService({ resolveFilePath: () => statePath, resolvePrivateWorldPath: () => privatePath })
     const listener = vi.fn()
     service.subscribe(listener)
 
@@ -62,7 +64,7 @@ describe('WorldStateService', () => {
   })
 
   it('连续添加物品 id 递增', () => {
-    const service = new WorldStateService({ resolveFilePath: () => statePath })
+    const service = new WorldStateService({ resolveFilePath: () => statePath, resolvePrivateWorldPath: () => privatePath })
     const a = service.addItem({ name: 'a', description: '', x: 0, y: 0, count: 1, state: null })
     const b = service.addItem({ name: 'b', description: '', x: 0, y: 0, count: 1, state: null })
     const c = service.addItem({ name: 'c', description: '', x: 0, y: 0, count: 1, state: null })
@@ -73,7 +75,7 @@ describe('WorldStateService', () => {
   })
 
   it('removeItem 删除已存在物品返回 true，删除不存在返回 false', () => {
-    const service = new WorldStateService({ resolveFilePath: () => statePath })
+    const service = new WorldStateService({ resolveFilePath: () => statePath, resolvePrivateWorldPath: () => privatePath })
     service.addItem({ name: '种子', description: '种在农田里能长出作物', x: 1, y: 1, count: 5, state: null })
 
     expect(service.removeItem('item_001')).toBe(true)
@@ -82,7 +84,7 @@ describe('WorldStateService', () => {
   })
 
   it('updateItem 更新字段并保留 id，不存在返回 null', () => {
-    const service = new WorldStateService({ resolveFilePath: () => statePath })
+    const service = new WorldStateService({ resolveFilePath: () => statePath, resolvePrivateWorldPath: () => privatePath })
     service.addItem({ name: '农田', description: '可以种东西的地', x: 5, y: 8, count: 1, state: null })
 
     const updated = service.updateItem('item_001', { state: '生长中', count: 2 })
@@ -96,7 +98,7 @@ describe('WorldStateService', () => {
   })
 
   it('updatePet 合并变更，未改字段保留', () => {
-    const service = new WorldStateService({ resolveFilePath: () => statePath })
+    const service = new WorldStateService({ resolveFilePath: () => statePath, resolvePrivateWorldPath: () => privatePath })
     const pet = service.updatePet({ x: 20, activity: '种地' })
 
     expect(pet.x).toBe(20)
@@ -106,7 +108,7 @@ describe('WorldStateService', () => {
   })
 
   it('getWorldSummary 生成给 AI 用的可读摘要', () => {
-    const service = new WorldStateService({ resolveFilePath: () => statePath })
+    const service = new WorldStateService({ resolveFilePath: () => statePath, resolvePrivateWorldPath: () => privatePath })
     service.addItem({ name: '农田', description: '可以种东西的地', x: 5, y: 8, count: 1, state: null })
     service.addItem({ name: '种子', description: '种在农田里能长出作物', x: 6, y: 8, count: 5, state: null })
 
@@ -119,7 +121,7 @@ describe('WorldStateService', () => {
   })
 
   it('persist 持久化后 load 能恢复完整状态', async () => {
-    const service = new WorldStateService({ resolveFilePath: () => statePath })
+    const service = new WorldStateService({ resolveFilePath: () => statePath, resolvePrivateWorldPath: () => privatePath })
     service.addItem({ name: '农田', description: '可以种东西的地', x: 5, y: 8, count: 1, state: null })
     service.updatePet({ currency: 10 })
     await service.persist()
@@ -127,7 +129,7 @@ describe('WorldStateService', () => {
     expect(existsSync(statePath)).toBe(true)
 
     // 用新服务实例从同一文件加载
-    const service2 = new WorldStateService({ resolveFilePath: () => statePath })
+    const service2 = new WorldStateService({ resolveFilePath: () => statePath, resolvePrivateWorldPath: () => privatePath })
     await service2.load()
 
     expect(service2.getState().items).toHaveLength(1)
@@ -139,23 +141,36 @@ describe('WorldStateService', () => {
   })
 
   it('load 文件不存在时回退到默认状态', async () => {
-    const service = new WorldStateService({ resolveFilePath: () => statePath })
+    const service = new WorldStateService({ resolveFilePath: () => statePath, resolvePrivateWorldPath: () => privatePath })
     await service.load()
-    expect(service.getState()).toEqual(createDefaultWorldState())
+    const state = service.getState()
+    // 用户世界回退到默认状态
+    expect(state.currentWorld).toBe('user')
+    // P3-T5：首次加载自动生成用户世界原生物品，避免过空
+    expect(state.items).toHaveLength(3)
+    expect(state.items[0]!.id).toBe('u_native_001')
+    expect(state.pet).toEqual(createDefaultWorldState().pet)
+    expect(state.log).toEqual([])
+    // 私有世界首次进入生成初始资源（P2-T1）
+    expect(state.privateWorld.initialResources).toBe(false)
+    expect(state.privateWorld.items.length).toBeGreaterThan(0)
+    expect(state.privateWorld.unlockedBlueprints).toEqual([])
   })
 
   it('load 文件损坏时回退到默认状态并备份原文件', async () => {
     writeFileSync(statePath, '{ not valid json', 'utf-8')
-    const service = new WorldStateService({ resolveFilePath: () => statePath })
+    const service = new WorldStateService({ resolveFilePath: () => statePath, resolvePrivateWorldPath: () => privatePath })
     await service.load()
 
-    expect(service.getState().items).toEqual([])
+    // P3-T5：首次加载回退默认状态时同样生成原生物品
+    expect(service.getState().items).toHaveLength(3)
+    expect(service.getState().items[0]!.id).toBe('u_native_001')
     // 坏文件被备份
     expect(existsSync(`${statePath}.bak`)).toBe(true)
   })
 
   it('getState 返回深拷贝，外部修改不影响内部状态', () => {
-    const service = new WorldStateService({ resolveFilePath: () => statePath })
+    const service = new WorldStateService({ resolveFilePath: () => statePath, resolvePrivateWorldPath: () => privatePath })
     service.addItem({ name: '农田', description: '...', x: 1, y: 1, count: 1, state: null })
 
     const state = service.getState()
@@ -167,7 +182,7 @@ describe('WorldStateService', () => {
   })
 
   it('subscribe 返回的取消订阅函数能停止接收变更', () => {
-    const service = new WorldStateService({ resolveFilePath: () => statePath })
+    const service = new WorldStateService({ resolveFilePath: () => statePath, resolvePrivateWorldPath: () => privatePath })
     const listener = vi.fn()
     const unsubscribe = service.subscribe(listener)
 

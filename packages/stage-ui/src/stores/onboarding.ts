@@ -60,17 +60,26 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     }
   })
 
-  // Mark setup as completed
+  // Mark setup as completed.
+  //
+  // 关键：除了给 useLocalStorage 的 ref 赋值（VueUse 在微任务里异步 setItem），
+  // 还要同步 localStorage.setItem。onboarding 窗口被关闭时（直接点 X / ALT+F4 /
+  // onUnmounted 兜底）渲染进程随即销毁，异步微任务来不及执行，导致
+  // 'onboarding/completed' 没落盘，下次启动主窗口 needsOnboarding 仍为 true、
+  // 再次弹 onboarding。同步写入彻底消除竞态。序列化格式与 useLocalStorage 默认一致（JSON）。
   function markSetupCompleted() {
     hasCompletedSetup.value = true
     hasSkippedSetup.value = false
     showingSetup.value = false
+    localStorage.setItem('onboarding/completed', JSON.stringify(true))
+    localStorage.setItem('onboarding/skipped', JSON.stringify(false))
   }
 
-  // Mark setup as skipped
+  // Mark setup as skipped（同上，同步落盘）
   function markSetupSkipped() {
     hasSkippedSetup.value = true
     showingSetup.value = false
+    localStorage.setItem('onboarding/skipped', JSON.stringify(true))
   }
 
   // Reset setup state (for testing or re-showing setup)

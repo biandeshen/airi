@@ -25,10 +25,11 @@ const { reject } = await import('./types')
 function makeWorldState(items: WorldItem[]): WorldState {
   return {
     currentWorld: 'user',
-    pet: { x: 10, y: 15, facing: 'down', activity: null, currency: 0 },
+    pet: { x: 10, y: 15, facing: 'down', activity: null, currency: 0, mood: 'content', energy: 80, timeInWorld: 0 },
     items,
-    privateWorld: { items: [], initialResources: true },
+    privateWorld: { items: [], initialResources: true, unlockedBlueprints: [] },
     log: [],
+    userInitialResources: true,
   }
 }
 

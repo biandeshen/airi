@@ -36,6 +36,7 @@ export const electronStartDraggingWindow = defineInvokeEventa('eventa:invoke:ele
 export const electronOpenMainDevtools = defineInvokeEventa('eventa:invoke:electron:windows:main:devtools:open')
 export const electronCenterMainWindow = defineInvokeEventa<Rectangle>('eventa:invoke:electron:windows:main:center')
 export const electronOpenEditor = defineInvokeEventa<void>('eventa:invoke:electron:windows:editor:open')
+export const electronOpenHome = defineInvokeEventa<void>('eventa:invoke:electron:windows:home:open')
 export const electronOpenSettings = defineInvokeEventa<void, { route?: string }>('eventa:invoke:electron:windows:settings:open')
 export const electronSettingsNavigate = defineEventa<{ route: string }>('eventa:event:electron:windows:settings:navigate')
 export const electronOpenChat = defineInvokeEventa('eventa:invoke:electron:windows:chat:open')
@@ -359,6 +360,11 @@ export interface ElectronWindowLifecycleState {
 export const electronWindowLifecycleChanged = defineEventa<ElectronWindowLifecycleState>('eventa:event:electron:window:lifecycle-changed')
 export const electronGetWindowLifecycleState = defineInvokeEventa<ElectronWindowLifecycleState>('eventa:invoke:electron:window:get-lifecycle-state')
 export const electronWindowSetAlwaysOnTop = defineInvokeEventa<void, boolean>('eventa:invoke:electron:window:set-always-on-top')
+
+// 桌面双模式：悬浮窗（floating）/ 可交互壁纸（wallpaper）
+export type ElectronDesktopMode = 'floating' | 'wallpaper'
+export const electronGetDesktopMode = defineInvokeEventa<ElectronDesktopMode>('eventa:invoke:electron:window:desktop-mode:get')
+export const electronSetDesktopMode = defineInvokeEventa<void, ElectronDesktopMode>('eventa:invoke:electron:window:desktop-mode:set')
 export const electronAppOpenUserDataFolder = defineInvokeEventa<{ path: string }>('eventa:invoke:electron:app:open-user-data-folder')
 export const electronAppQuit = defineInvokeEventa<void>('eventa:invoke:electron:app:quit')
 
@@ -499,3 +505,11 @@ export const i18nGetLocale = defineInvokeEventa<string | undefined>('eventa:invo
 
 export { electron } from '@proj-airi/electron-eventa'
 export * from '@proj-airi/electron-eventa/electron-updater'
+
+// LLM 配置更新（onboarding 配置完成后从渲染进程传到主进程）
+export interface LlmConfigPayload {
+  baseURL: string
+  apiKey: string
+  model: string
+}
+export const electronLlmConfigUpdate = defineInvokeEventa<{ success: boolean }, LlmConfigPayload>('eventa:invoke:electron:llm-config:update')

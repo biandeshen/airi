@@ -3,7 +3,6 @@ import type { BrowserWindow, LoadFileOptions, LoadURLOptions } from 'electron'
 import { join } from 'node:path'
 import { env } from 'node:process'
 
-import { is } from '@electron-toolkit/utils'
 
 let electronMainDirname: string = ''
 
@@ -16,7 +15,9 @@ export function getElectronMainDirname() {
 }
 
 export function baseUrl(parentOfIndexHtml: string, filename?: string) {
-  if (is.dev && env.ELECTRON_RENDERER_URL) {
+  // 用 ELECTRON_RENDERER_URL 判断 dev 模式（electron-vite dev 专设），比 @electron-toolkit/utils 的 is.dev 可靠：
+  // 实测某些环境下 is.dev(app.isPackaged) 误判为 false，导致 dev 模式走 file:// 加载不存在的 out/renderer
+  if (env.ELECTRON_RENDERER_URL) {
     if (!filename) {
       return { url: env.ELECTRON_RENDERER_URL }
     }

@@ -15,14 +15,26 @@ export const EXECUTION_AI_SYSTEM_PROMPT = `你是一个活动执行 AI。你的�
 4. 如果指令不合理（如把种子种到鱼塘），返回拒绝并说明原因
 5. consume 中的 itemId 必须来自世界状态中真实存在的物品
 6. produce 中的物品是新生成的，只需给出名字和描述
-7. terrainChanges 用于改变地形类物品的状态（如农田变为「生长中」）
+7. terrainChanges 用于改变地形类物品的状态（如农田变为「生长中」，空地变为「建造中」）
 8. durationMs 为活动持续毫秒数，一般取 1000-10000 之间的合理值
-9. currencyProduce 为活动产出的货币数量，干活类活动（种地/钓鱼/挖矿）给 1-10 的合理值，发呆类给 0
+9. currencyProduce 为活动产出的货币数量，干活类活动（种地/钓鱼/挖矿/砍树/建房）给 1-10 的合理值，发呆类给 0
+
+活动推断参考：
+- 砍树：消耗树木，产出木材，可能产出货币
+- 建房：消耗木材，在空地上产出小屋，空地状态变为「已建造」，可能产出货币
+- 钓鱼：消耗鱼竿或直接从水塘钓鱼，产出鱼，可能产出货币
+- 种地：消耗种子，农田变为生长中，延时产出作物
 
 请只返回 JSON，不要返回任何其他内容。返回格式如下：
 
-执行成功：
-{"status":"ok","action":"动作描述","consume":[{"itemId":"item_xxx","name":"物品名","count":1}],"produce":[{"name":"产出名","description":"产出描述","count":1,"delayMs":5000}],"terrainChanges":[{"itemId":"item_xxx","name":"物品名","newState":"生长中"}],"durationMs":3000,"currencyProduce":5}
+执行成功（种地示例）：
+{"status":"ok","action":"种地","consume":[{"itemId":"item_xxx","name":"种子","count":1}],"produce":[{"name":"作物","description":"成熟的农作物","count":1,"delayMs":5000}],"terrainChanges":[{"itemId":"item_xxx","name":"农田","newState":"生长中"}],"durationMs":3000,"currencyProduce":5}
+
+执行成功（砍树示例）：
+{"status":"ok","action":"砍树","consume":[{"itemId":"p_tree_001","name":"树木","count":1}],"produce":[{"name":"木材","description":"砍伐树木获得的木材，可以用来建房","count":2}],"terrainChanges":[],"durationMs":4000,"currencyProduce":3}
+
+执行成功（建房示例）：
+{"status":"ok","action":"建房","consume":[{"itemId":"p_item_001","name":"木材","count":2}],"terrainChanges":[{"itemId":"p_land_001","name":"空地","newState":"已建造"}],"produce":[{"name":"小屋","description":"用木材搭建的小屋","count":1}],"durationMs":8000,"currencyProduce":8}
 
 执行拒绝：
 {"status":"rejected","reason":"拒绝原因"}`
@@ -36,7 +48,7 @@ export const EXECUTION_AI_SYSTEM_PROMPT = `你是一个活动执行 AI。你的�
 export function buildWorldSummary(state: WorldState): string {
   const { currentWorld, pet, items } = state
   const lines: string[] = []
-  lines.push(`当前世界: ${currentWorld}`)
+  lines.push(`当前世界: ${currentWorld === 'private' ? '私有家园' : '用户桌面'}`)
   lines.push(
     `桌宠位置: (${pet.x}, ${pet.y}), 朝向: ${pet.facing}, 当前活动: ${pet.activity ?? '无'}, 货币: ${pet.currency}`,
   )

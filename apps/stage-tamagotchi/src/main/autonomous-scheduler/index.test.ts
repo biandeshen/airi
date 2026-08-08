@@ -11,15 +11,20 @@ import { AutonomousScheduler } from './index'
 function createMockWorldState(overrides?: Partial<WorldState>) {
   const state: WorldState = {
     currentWorld: 'user',
-    pet: { x: 10, y: 15, facing: 'down', activity: null, currency: 0 },
+    pet: { x: 10, y: 15, facing: 'down', activity: null, currency: 0, mood: 'content', energy: 80, timeInWorld: 0 },
     items: [],
-    privateWorld: { items: [], initialResources: true },
+    privateWorld: { items: [], initialResources: true, unlockedBlueprints: [] },
     log: [],
+    userInitialResources: true,
     ...overrides,
   }
   return {
     getState: vi.fn(() => state),
+    getCurrentWorldState: vi.fn(() => state),
     getWorldSummary: vi.fn(() => '当前世界: user\n物品列表: 空'),
+    switchWorld: vi.fn(() => false),
+    getUnlockableBlueprints: vi.fn(() => []),
+    updatePet: vi.fn(),
     addLog: vi.fn(),
     persist: vi.fn(() => Promise.resolve()),
     // 内部 state 可被测试修改
@@ -44,6 +49,7 @@ function createMockWorldEngine() {
     applyPlan: vi.fn(() => Promise.resolve({ success: true, message: 'ok', delayedProduces: [] } as ApplyResult)),
     finishActivity: vi.fn(),
     interruptActivity: vi.fn(),
+    startNativeActivity: vi.fn(() => Promise.resolve()),
   }
 }
 
@@ -89,6 +95,42 @@ function createScheduler(overrides?: {
   }
 }
 
+// ─── P3-T5 用户世界原生小动作 ─────────────────────────────────────
+
+describe('AutonomousScheduler tick - 原生小动作（P3-T5）', () => {
+  it('idle 且在用户世界时，对随机原生物品执行原生小动作', async () => {
+    const decisionAI = createMockDecisionAI()
+    decisionAI.decide.mockResolvedValue('idle')
+    const worldState = createMockWorldState({
+      currentWorld: 'user',
+      items: [{ id: 'u_native_001', name: '小盆栽', description: '绿植', x: 4, y: 6, count: 1, state: null }],
+    })
+    const { scheduler, worldEngine } = createScheduler({ decisionAI, worldState })
+    await scheduler.tick()
+    expect(worldEngine.startNativeActivity).toHaveBeenCalledTimes(1)
+    expect(worldEngine.startNativeActivity).toHaveBeenCalledWith('观察小盆栽', 'u_native_001')
+  })
+
+  it('idle 且在用户世界但无原生物品时，退化为发呆', async () => {
+    const decisionAI = createMockDecisionAI()
+    decisionAI.decide.mockResolvedValue('idle')
+    const worldState = createMockWorldState({ currentWorld: 'user', items: [] })
+    const { scheduler, worldEngine } = createScheduler({ decisionAI, worldState })
+    await scheduler.tick()
+    expect(worldEngine.startNativeActivity).toHaveBeenCalledTimes(1)
+    expect(worldEngine.startNativeActivity).toHaveBeenCalledWith('发呆')
+  })
+
+  it('idle 但在私有世界时不触发原生小动作', async () => {
+    const decisionAI = createMockDecisionAI()
+    decisionAI.decide.mockResolvedValue('idle')
+    const worldState = createMockWorldState({ currentWorld: 'private', items: [] })
+    const { scheduler, worldEngine } = createScheduler({ decisionAI, worldState })
+    await scheduler.tick()
+    expect(worldEngine.startNativeActivity).not.toHaveBeenCalled()
+  })
+})
+
 // ─── 暂停条件测试 ──────────────────────────────────────────────────
 
 describe('AutonomousScheduler tick - 暂停条件', () => {
@@ -107,7 +149,7 @@ describe('AutonomousScheduler tick - 暂停条件', () => {
 
   it('pet.activity 不为 null 时跳过', async () => {
     const worldState = createMockWorldState({
-      pet: { x: 10, y: 15, facing: 'down', activity: '种地', currency: 0 },
+      pet: { x: 10, y: 15, facing: 'down', activity: '种地', currency: 0, mood: 'content', energy: 80, timeInWorld: 0 },
     })
     const { scheduler, decisionAI } = createScheduler({ worldState })
     await scheduler.tick()

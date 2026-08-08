@@ -48,11 +48,18 @@ export interface LogEntry {
   result: string
 }
 
+/** 已解锁的蓝图（P2-T6） */
+export interface UnlockedBlueprint {
+  id: string
+  name: string
+  unlockedAt: string
+}
+
 export interface WorldState {
   currentWorld: string
   pet: PetState
   items: WorldItem[]
-  privateWorld: { items: WorldItem[], initialResources: boolean }
+  privateWorld: { items: WorldItem[], initialResources: boolean, unlockedBlueprints: UnlockedBlueprint[] }
   log: LogEntry[]
 }
 
@@ -210,8 +217,8 @@ export function buildWorldSummary(state: WorldState): string {
     }
   }
 
-  // 最近 5 条行为日志（P1-T14）：让 AI 能回答"你刚才在干嘛"
-  const recentLogs = log.slice(-5).reverse()
+  // 最近 20 条行为日志（P2-T8）：让 AI 能自述“今天干了什么”
+  const recentLogs = log.slice(-20).reverse()
   if (recentLogs.length > 0) {
     lines.push('最近行为:')
     for (const entry of recentLogs) {

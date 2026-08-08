@@ -5,7 +5,7 @@ import { useSettings, useSettingsAudioDevice } from '@proj-airi/stage-ui/stores/
 import { useTheme } from '@proj-airi/ui'
 import { refDebounced, useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ControlButtonTooltip from './control-button-tooltip.vue'
@@ -22,9 +22,12 @@ import {
   electronAppQuit,
   electronCenterMainWindow,
   electronOpenChat,
+  electronOpenEditor,
+  electronOpenHome,
   electronOpenSettings,
   electronStartDraggingWindow,
   electronWindowSetAlwaysOnTop,
+  electronSetDesktopMode,
 } from '../../../../shared/eventa'
 
 const { isDark, toggleDark } = useTheme()
@@ -34,13 +37,16 @@ const settingsAudioDeviceStore = useSettingsAudioDevice()
 const settingsStore = useSettings()
 const context = useElectronEventaContext()
 const { enabled } = storeToRefs(settingsAudioDeviceStore)
-const { alwaysOnTop, controlsIslandIconSize } = storeToRefs(settingsStore)
+const { alwaysOnTop, controlsIslandIconSize, desktopMode } = storeToRefs(settingsStore)
 const openSettings = useElectronEventaInvoke(electronOpenSettings)
 const openChat = useElectronEventaInvoke(electronOpenChat)
+const openEditor = useElectronEventaInvoke(electronOpenEditor)
+const openHome = useElectronEventaInvoke(electronOpenHome)
 const isLinux = useElectronEventaInvoke(electron.app.isLinux)
 const quitApp = useElectronEventaInvoke(electronAppQuit)
 const setAlwaysOnTop = useElectronEventaInvoke(electronWindowSetAlwaysOnTop)
 const centerMainWindow = useElectronEventaInvoke(electronCenterMainWindow)
+const setDesktopMode = useElectronEventaInvoke(electronSetDesktopMode)
 
 const expanded = ref(false)
 const islandRef = ref<HTMLElement>()
@@ -93,6 +99,17 @@ watch(alwaysOnTop, (val) => {
 function toggleAlwaysOnTop() {
   alwaysOnTop.value = !alwaysOnTop.value
 }
+
+function toggleDesktopMode() {
+  const next = desktopMode.value === 'wallpaper' ? 'floating' : 'wallpaper'
+  desktopMode.value = next
+  void setDesktopMode(next)
+}
+
+// 应用持久化的桌面模式（如上次以壁纸模式启动）
+onMounted(() => {
+  void setDesktopMode(desktopMode.value)
+})
 
 function toggleControls() {
   expanded.value = !expanded.value
@@ -154,130 +171,214 @@ function resetMainWindowPosition() {
         enter-from-class="opacity-0 translate-y-8 scale-90 blur-sm"
         leave-to-class="opacity-0 translate-y-8 scale-90 blur-sm"
       >
-        <div v-if="expanded" border="1 neutral-200 dark:neutral-800" mb-2 flex flex-col gap-1 rounded-2xl p-2 backdrop-blur-xl class="bg-neutral-100/80 shadow-2xl shadow-black/20 dark:bg-neutral-900/80">
-          <ControlsIslandAuthButton
-            :button-style="adjustStyleClasses.button"
-            :icon-class="adjustStyleClasses.icon"
-          />
-
-          <div grid grid-cols-3 gap-2>
-            <ControlButtonTooltip disable-hoverable-content>
-              <ControlButton
-                v-track-button="{ name: 'controls_island_action', action: 'toggle_settings' }"
-                :button-style="adjustStyleClasses.button"
-                :aria-label="t('tamagotchi.stage.controls-island.open-settings')"
-                @click="openSettings({ route: '/settings' })"
-              >
-                <div i-solar:settings-minimalistic-outline :class="adjustStyleClasses.icon" text="neutral-800 dark:neutral-300" />
-              </ControlButton>
-              <template #tooltip>
-                {{ t('tamagotchi.stage.controls-island.open-settings') }}
-              </template>
-            </ControlButtonTooltip>
-
-            <ControlButtonTooltip disable-hoverable-content>
-              <ControlsIslandProfilePicker placement="up" :open="blockingOverlays.has('profile-picker')" @update:open="setOverlay('profile-picker', $event)">
-                <template #default="{ toggle }">
-                  <ControlButton
-                    v-track-button="{ name: 'controls_island_action', action: 'toggle_profile_picker' }"
-                    :button-style="adjustStyleClasses.button"
-                    :aria-label="t('tamagotchi.stage.controls-island.switch-profile')"
-                    @click="toggle"
-                  >
-                    <div i-solar:emoji-funny-square-broken :class="adjustStyleClasses.icon" text="neutral-800 dark:neutral-300" />
-                  </ControlButton>
-                </template>
-              </ControlsIslandProfilePicker>
-              <template #tooltip>
-                {{ t('tamagotchi.stage.controls-island.switch-profile') }}
-              </template>
-            </ControlButtonTooltip>
-
-            <ControlButtonTooltip disable-hoverable-content>
-              <ControlButton
-                v-track-button="{ name: 'controls_island_action', action: 'refresh_window' }"
-                :button-style="adjustStyleClasses.button"
-                :aria-label="t('tamagotchi.stage.controls-island.refresh')"
-                @click="refreshWindow"
-              >
-                <div i-solar:refresh-linear :class="adjustStyleClasses.icon" text="neutral-800 dark:neutral-300" />
-              </ControlButton>
-              <template #tooltip>
-                {{ t('tamagotchi.stage.controls-island.refresh') }}
-              </template>
-            </ControlButtonTooltip>
-
-            <ControlButtonTooltip disable-hoverable-content>
-              <ControlButton
-                v-track-button="{ name: 'controls_island_action', action: 'center_main_window' }"
-                :button-style="adjustStyleClasses.button"
-                :aria-label="t('tamagotchi.stage.controls-island.center-main-window')"
-                @click="resetMainWindowPosition"
-              >
-                <div i-solar:target-linear :class="adjustStyleClasses.icon" text="neutral-800 dark:neutral-300" />
-              </ControlButton>
-              <template #tooltip>
-                {{ t('tamagotchi.stage.controls-island.center-main-window') }}
-              </template>
-            </ControlButtonTooltip>
-
-            <ControlButtonTooltip disable-hoverable-content>
-              <ControlButton
-                v-track-button="{
-                  name: 'controls_island_action',
-                  action: isDark ? 'switch_to_light_mode' : 'switch_to_dark_mode',
-                }"
-                :button-style="adjustStyleClasses.button"
-                :aria-label="isDark ? t('tamagotchi.stage.controls-island.switch-to-light-mode') : t('tamagotchi.stage.controls-island.switch-to-dark-mode')"
-                @click="() => toggleDark()"
-              >
-                <Transition name="fade" mode="out-in">
-                  <div v-if="isDark" i-solar:moon-outline :class="adjustStyleClasses.icon" text="neutral-800 dark:neutral-300" />
-                  <div v-else i-solar:sun-2-outline :class="adjustStyleClasses.icon" text="neutral-800 dark:neutral-300" />
-                </Transition>
-              </ControlButton>
-              <template #tooltip>
-                {{ isDark ? t('tamagotchi.stage.controls-island.switch-to-light-mode') : t('tamagotchi.stage.controls-island.switch-to-dark-mode') }}
-              </template>
-            </ControlButtonTooltip>
-
-            <ControlButtonTooltip disable-hoverable-content>
-              <ControlButton
-                v-track-button="{
-                  name: 'controls_island_action',
-                  action: alwaysOnTop ? 'unpin_from_top' : 'pin_on_top',
-                }"
-                :button-style="adjustStyleClasses.button"
-                :aria-label="alwaysOnTop ? t('tamagotchi.stage.controls-island.unpin-from-top') : t('tamagotchi.stage.controls-island.pin-on-top')"
-                @click="toggleAlwaysOnTop"
-              >
-                <div v-if="alwaysOnTop" i-solar:pin-bold :class="adjustStyleClasses.icon" text="neutral-800 dark:neutral-300" />
-                <div v-else i-solar:pin-linear :class="adjustStyleClasses.icon" text="neutral-800 dark:neutral-300 opacity-50" />
-              </ControlButton>
-              <template #tooltip>
-                {{ alwaysOnTop ? t('tamagotchi.stage.controls-island.unpin-from-top') : t('tamagotchi.stage.controls-island.pin-on-top') }}
-              </template>
-            </ControlButtonTooltip>
-
-            <ControlsIslandFadeOnHover :icon-class="adjustStyleClasses.icon" :button-style="adjustStyleClasses.button" />
-
-            <ControlButtonTooltip disable-hoverable-content>
-              <ControlButton
-                v-track-button="{ name: 'controls_island_action', action: 'close_app' }"
-                :button-style="adjustStyleClasses.button"
-                :aria-label="t('tamagotchi.stage.controls-island.close')"
-                hover:bg-red-500
-                hover:text-white
-                @click="() => quitApp()"
-              >
-                <div i-solar:close-circle-outline :class="adjustStyleClasses.icon" />
-              </ControlButton>
-              <template #tooltip>
-                {{ t('tamagotchi.stage.controls-island.close') }}
-              </template>
-            </ControlButtonTooltip>
+        <div v-if="expanded" border="1 neutral-200 dark:neutral-800" mb-2 flex w-60 flex-col gap-3 rounded-2xl p-3 backdrop-blur-xl class="bg-neutral-100/80 shadow-2xl shadow-black/20 dark:bg-neutral-900/80">
+          <!-- 创造：编辑器 / 家园 —— 一级入口（主视觉） -->
+          <div>
+            <div mb-1 text-2xs font-semibold uppercase tracking-wider text="neutral-500 dark:neutral-400">
+              {{ t('tamagotchi.stage.controls-island.group.create') }}
+            </div>
+            <div grid grid-cols-2 gap-2>
+              <ControlButtonTooltip disable-hoverable-content>
+        <ControlButton
+          v-track-button="{ name: 'controls_island_action', action: 'open_editor' }"
+          :button-style="adjustStyleClasses.button"
+          class="border-primary-400/60 bg-primary-500/5 shadow-[0_8px_20px_rgba(0,0,0,0.15)]"
+          :aria-label="t('tamagotchi.stage.controls-island.open-editor')"
+          @click="() => openEditor()"
+        >
+          <div flex flex-col items-center gap-1.5>
+            <div i-solar:widget-add-outline :class="adjustStyleClasses.icon" text="primary-700 dark:primary-300" />
+            <span text-xs font-medium text="primary-700 dark:primary-300">{{ t('tamagotchi.stage.controls-island.open-editor') }}</span>
           </div>
-        </div>
+        </ControlButton>
+        <template #tooltip>
+          {{ t('tamagotchi.stage.controls-island.open-editor') }}
+        </template>
+              </ControlButtonTooltip>
+
+              <ControlButtonTooltip disable-hoverable-content>
+        <ControlButton
+          v-track-button="{ name: 'controls_island_action', action: 'open_home' }"
+          :button-style="adjustStyleClasses.button"
+          class="border-primary-400/60 bg-primary-500/5 shadow-[0_8px_20px_rgba(0,0,0,0.15)]"
+          :aria-label="t('tamagotchi.stage.controls-island.open-home')"
+          @click="() => openHome()"
+        >
+          <div flex flex-col items-center gap-1.5>
+            <div i-solar:box-outline :class="adjustStyleClasses.icon" text="primary-700 dark:primary-300" />
+            <span text-xs font-medium text="primary-700 dark:primary-300">{{ t('tamagotchi.stage.controls-island.open-home') }}</span>
+          </div>
+        </ControlButton>
+        <template #tooltip>
+          {{ t('tamagotchi.stage.controls-island.open-home') }}
+        </template>
+              </ControlButtonTooltip>
+            </div>
+          </div>
+
+          <!-- 核心交互 -->
+          <div>
+            <div mb-1 text-2xs font-semibold uppercase tracking-wider text="neutral-500 dark:neutral-400">
+              {{ t('tamagotchi.stage.controls-island.group.core') }}
+            </div>
+            <div grid grid-cols-3 gap-2>
+              <ControlButtonTooltip disable-hoverable-content>
+        <ControlsIslandProfilePicker placement="up" :open="blockingOverlays.has('profile-picker')" @update:open="setOverlay('profile-picker', $event)">
+          <template #default="{ toggle }">
+            <ControlButton
+              v-track-button="{ name: 'controls_island_action', action: 'toggle_profile_picker' }"
+              :button-style="adjustStyleClasses.button"
+              :aria-label="t('tamagotchi.stage.controls-island.switch-profile')"
+              @click="toggle"
+            >
+              <div i-solar:emoji-funny-square-broken :class="adjustStyleClasses.icon" text="neutral-800 dark:neutral-300" />
+            </ControlButton>
+          </template>
+        </ControlsIslandProfilePicker>
+        <template #tooltip>
+          {{ t('tamagotchi.stage.controls-island.switch-profile') }}
+        </template>
+              </ControlButtonTooltip>
+            </div>
+          </div>
+
+          <!-- 设置 -->
+          <div>
+            <div mb-1 text-2xs font-semibold uppercase tracking-wider text="neutral-500 dark:neutral-400">
+              {{ t('tamagotchi.stage.controls-island.group.settings') }}
+            </div>
+            <div grid grid-cols-3 gap-2>
+              <ControlButtonTooltip disable-hoverable-content>
+                <ControlButton
+                  v-track-button="{ name: 'controls_island_action', action: 'toggle_settings' }"
+                  :button-style="adjustStyleClasses.button"
+                  :aria-label="t('tamagotchi.stage.controls-island.open-settings')"
+                  @click="openSettings({ route: '/settings' })"
+                >
+                  <div i-solar:settings-minimalistic-outline :class="adjustStyleClasses.icon" text="neutral-800 dark:neutral-300" />
+                </ControlButton>
+                <template #tooltip>
+                  {{ t('tamagotchi.stage.controls-island.open-settings') }}
+                </template>
+              </ControlButtonTooltip>
+
+              <ControlButtonTooltip disable-hoverable-content>
+                <ControlButton
+                  v-track-button="{
+                    name: 'controls_island_action',
+                    action: isDark ? 'switch_to_light_mode' : 'switch_to_dark_mode',
+                  }"
+                  :button-style="adjustStyleClasses.button"
+                  :aria-label="isDark ? t('tamagotchi.stage.controls-island.switch-to-light-mode') : t('tamagotchi.stage.controls-island.switch-to-dark-mode')"
+                  @click="() => toggleDark()"
+                >
+                  <Transition name="fade" mode="out-in">
+                    <div v-if="isDark" i-solar:moon-outline :class="adjustStyleClasses.icon" text="neutral-800 dark:neutral-300" />
+                    <div v-else i-solar:sun-2-outline :class="adjustStyleClasses.icon" text="neutral-800 dark:neutral-300" />
+                  </Transition>
+                </ControlButton>
+                <template #tooltip>
+                  {{ isDark ? t('tamagotchi.stage.controls-island.switch-to-light-mode') : t('tamagotchi.stage.controls-island.switch-to-dark-mode') }}
+                </template>
+              </ControlButtonTooltip>
+
+              <ControlButtonTooltip disable-hoverable-content>
+                <ControlButton
+                  v-track-button="{
+                    name: 'controls_island_action',
+                    action: alwaysOnTop ? 'unpin_from_top' : 'pin_on_top',
+                  }"
+                  :button-style="adjustStyleClasses.button"
+                  :aria-label="alwaysOnTop ? t('tamagotchi.stage.controls-island.unpin-from-top') : t('tamagotchi.stage.controls-island.pin-on-top')"
+                  @click="toggleAlwaysOnTop"
+                >
+                  <div v-if="alwaysOnTop" i-solar:pin-bold :class="adjustStyleClasses.icon" text="neutral-800 dark:neutral-300" />
+                  <div v-else i-solar:pin-linear :class="adjustStyleClasses.icon" text="neutral-800 dark:neutral-300 opacity-50" />
+                </ControlButton>
+                <template #tooltip>
+                  {{ alwaysOnTop ? t('tamagotchi.stage.controls-island.unpin-from-top') : t('tamagotchi.stage.controls-island.pin-on-top') }}
+                </template>
+              </ControlButtonTooltip>
+
+              <ControlsIslandFadeOnHover :icon-class="adjustStyleClasses.icon" :button-style="adjustStyleClasses.button" />
+
+              <ControlButtonTooltip disable-hoverable-content>
+                <ControlButton
+                  v-track-button="{ name: 'controls_island_action', action: 'center_main_window' }"
+                  :button-style="adjustStyleClasses.button"
+                  :aria-label="t('tamagotchi.stage.controls-island.center-main-window')"
+                  @click="resetMainWindowPosition"
+                >
+                  <div i-solar:target-linear :class="adjustStyleClasses.icon" text="neutral-800 dark:neutral-300" />
+                </ControlButton>
+                <template #tooltip>
+                  {{ t('tamagotchi.stage.controls-island.center-main-window') }}
+                </template>
+              </ControlButtonTooltip>
+
+              <ControlButtonTooltip disable-hoverable-content>
+                <ControlButton
+                  v-track-button="{
+                    name: 'controls_island_action',
+                    action: desktopMode === 'wallpaper' ? 'switch_to_floating_mode' : 'switch_to_wallpaper_mode',
+                  }"
+                  :button-style="adjustStyleClasses.button"
+                  :aria-label="desktopMode === 'wallpaper' ? t('tamagotchi.stage.controls-island.switch-to-floating-mode') : t('tamagotchi.stage.controls-island.switch-to-wallpaper-mode')"
+                  @click="toggleDesktopMode"
+                >
+                  <div v-if="desktopMode === 'wallpaper'" i-solar:window-frame-line-duotone :class="adjustStyleClasses.icon" text="neutral-800 dark:neutral-300" />
+                  <div v-else i-solar:monitor-outline :class="adjustStyleClasses.icon" text="neutral-800 dark:neutral-300" />
+                </ControlButton>
+                <template #tooltip>
+                  {{ desktopMode === 'wallpaper' ? t('tamagotchi.stage.controls-island.switch-to-floating-mode') : t('tamagotchi.stage.controls-island.switch-to-wallpaper-mode') }}
+                </template>
+              </ControlButtonTooltip>
+            </div>
+          </div>
+
+          <!-- 开发者 -->
+          <div>
+            <div mb-1 text-2xs font-semibold uppercase tracking-wider text="neutral-500 dark:neutral-400">
+              {{ t('tamagotchi.stage.controls-island.group.developer') }}
+            </div>
+            <div grid grid-cols-3 gap-2>
+              <ControlsIslandAuthButton
+                :button-style="adjustStyleClasses.button"
+                :icon-class="adjustStyleClasses.icon"
+              />
+
+              <ControlButtonTooltip disable-hoverable-content>
+                <ControlButton
+                  v-track-button="{ name: 'controls_island_action', action: 'refresh_window' }"
+                  :button-style="adjustStyleClasses.button"
+                  :aria-label="t('tamagotchi.stage.controls-island.refresh')"
+                  @click="refreshWindow"
+                >
+                  <div i-solar:refresh-linear :class="adjustStyleClasses.icon" text="neutral-800 dark:neutral-300" />
+                </ControlButton>
+                <template #tooltip>
+                  {{ t('tamagotchi.stage.controls-island.refresh') }}
+                </template>
+              </ControlButtonTooltip>
+
+              <ControlButtonTooltip disable-hoverable-content>
+                <ControlButton
+                  v-track-button="{ name: 'controls_island_action', action: 'close_app' }"
+                  :button-style="adjustStyleClasses.button"
+                  :aria-label="t('tamagotchi.stage.controls-island.close')"
+                  hover:bg-red-500
+                  hover:text-white
+                  @click="() => quitApp()"
+                >
+                  <div i-solar:close-circle-outline :class="adjustStyleClasses.icon" />
+                </ControlButton>
+                <template #tooltip>
+                  {{ t('tamagotchi.stage.controls-island.close') }}
+                </template>
+              </ControlButtonTooltip>
+            </div>
+          </div>
+        </div></div>
       </Transition>
 
       <!-- Main Controls -->

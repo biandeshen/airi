@@ -45,7 +45,7 @@ function makePlan(overrides: Partial<ExecutionPlan> = {}): ExecutionPlan {
 /** 创建带农田+种子的世界状态服务 */
 function createServiceWithFarm() {
   const tmpDir = mkdtempSync(join(tmpdir(), 'world-engine-'))
-  const service = new WorldStateService({ resolveFilePath: () => join(tmpDir, 'state.json') })
+  const service = new WorldStateService({ resolveFilePath: () => join(tmpDir, 'state.json'), resolvePrivateWorldPath: () => join(tmpDir, 'private-world.json') })
   service.addItem({ name: '农田', description: '可以种东西的地', x: 5, y: 8, count: 1, state: null })
   service.addItem({ name: '种子', description: '种在农田里能长出作物', x: 6, y: 8, count: 5, state: null })
   return { service, tmpDir }
@@ -98,8 +98,8 @@ describe('WorldEngine.applyPlan 正常执行', () => {
     const crop = state.items.find(it => it.name === '作物')!
     expect(crop).toBeDefined()
     expect(crop.count).toBe(1)
-    expect(crop.x).toBe(10)
-    expect(crop.y).toBe(16)
+    expect(crop.x).toBe(4)
+    expect(crop.y).toBe(9)
     expect(crop.state).toBeNull()
 
     // 桌宠进入活动状态
@@ -120,7 +120,7 @@ describe('WorldEngine.applyPlan 正常执行', () => {
   it('空活动（无消耗无产出无地形变化）也合法', async () => {
     const tmpDir = mkdtempSync(join(tmpdir(), 'world-engine-'))
     tmpDirs.push(tmpDir)
-    const service = new WorldStateService({ resolveFilePath: () => join(tmpDir, 'state.json') })
+    const service = new WorldStateService({ resolveFilePath: () => join(tmpDir, 'state.json'), resolvePrivateWorldPath: () => join(tmpDir, 'private-world.json') })
     const engine = new WorldEngine(service)
 
     const plan = makePlan({
@@ -269,7 +269,7 @@ describe('WorldEngine count 减到 0 自动删除物品', () => {
   it('消耗后 count 归 0 的物品自动从世界移除', async () => {
     const tmpDir = mkdtempSync(join(tmpdir(), 'world-engine-'))
     tmpDirs.push(tmpDir)
-    const service = new WorldStateService({ resolveFilePath: () => join(tmpDir, 'state.json') })
+    const service = new WorldStateService({ resolveFilePath: () => join(tmpDir, 'state.json'), resolvePrivateWorldPath: () => join(tmpDir, 'private-world.json') })
     // 只放 1 颗种子
     service.addItem({ name: '种子', description: '种在农田里能长出作物', x: 6, y: 8, count: 1, state: null })
     const engine = new WorldEngine(service)
@@ -424,7 +424,7 @@ describe('WorldEngine.interruptActivity', () => {
   it('没有进行中的活动时中断也不会出错', async () => {
     const tmpDir = mkdtempSync(join(tmpdir(), 'world-engine-'))
     tmpDirs.push(tmpDir)
-    const service = new WorldStateService({ resolveFilePath: () => join(tmpDir, 'state.json') })
+    const service = new WorldStateService({ resolveFilePath: () => join(tmpDir, 'state.json'), resolvePrivateWorldPath: () => join(tmpDir, 'private-world.json') })
     const engine = new WorldEngine(service)
 
     expect(() => engine.interruptActivity()).not.toThrow()

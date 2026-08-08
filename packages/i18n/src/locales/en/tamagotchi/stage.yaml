@@ -32,6 +32,15 @@ docs:
   'logging-in': Signing in...
   'account': Account
   'logout': Sign out
+  'open-editor': Open Editor
+  'open-home': Open Home
+  'switch-to-wallpaper-mode': Switch to wallpaper mode
+  'switch-to-floating-mode': Switch to floating window mode
+  group:
+    'core': Core
+    'create': Create
+    'settings': Settings
+    'developer': Developer
 
 widgets:
   close: Close widget

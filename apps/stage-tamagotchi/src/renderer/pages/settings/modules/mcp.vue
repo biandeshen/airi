@@ -522,6 +522,10 @@ meta:
   layout: settings
   titleKey: settings.pages.modules.mcp-server.title
   subtitleKey: settings.title
+  descriptionKey: settings.pages.modules.mcp-server.description
+  icon: i-solar:plug-circle-bold-duotone
+  settingsEntry: true
+  order: 5
   stageTransition:
     name: slide
 </route>

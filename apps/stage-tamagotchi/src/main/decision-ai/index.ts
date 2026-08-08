@@ -40,7 +40,7 @@ export interface DecisionAIOptions {
  * 出错时返回 "idle"，不阻塞自主循环。
  */
 export class DecisionAI {
-  private readonly config: LlmConfig
+  private config: LlmConfig
   private readonly fetchFn: FetchFn
   private readonly systemPrompt: string
   private readonly timeoutMs: number
@@ -50,7 +50,13 @@ export class DecisionAI {
     this.config = options.config
     this.fetchFn = options.fetchFn ?? fetch
     this.systemPrompt = options.systemPrompt ?? DECISION_AI_SYSTEM_PROMPT
-    this.timeoutMs = options.timeoutMs ?? 15_000
+    this.timeoutMs = options.timeoutMs ?? 60_000
+  }
+
+  /** 运行时更新 LLM 配置（onboarding 配置变更后热更新，无需重启） */
+  updateConfig(config: LlmConfig): void {
+    this.config = config
+    this.log.log('LLM config updated')
   }
 
   /**
@@ -100,9 +106,9 @@ export class DecisionAI {
           stream: false,
           // 适中随机性，决策需要一定多样性但不能太随机
           temperature: 0.7,
-          // 推理模型（GLM/DeepSeek 等）先输出 reasoning_content 再输出 content
+          // 推理模型（GLM/DeepSeek/MiMo 等）先输出 reasoning_content 再输出 content
           // max_tokens 太小会导致推理未完成就截断，content 为空
-          max_tokens: 500,
+          max_tokens: 2000,
         }),
         signal: controller.signal,
       })
