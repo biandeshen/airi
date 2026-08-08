@@ -27,7 +27,9 @@ import { useSpeakingStore } from '@proj-airi/stage-ui/stores/audio'
 import { useChatStore } from '@proj-airi/stage-ui/stores/chat'
 import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
 import { useHearingSpeechInputPipeline, useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
+import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { useOnboardingStore } from '@proj-airi/stage-ui/stores/onboarding'
+import { useProviderConfigStore } from '@proj-airi/stage-ui/stores/providers/config'
 import { useSettings, useSettingsAudioDevice } from '@proj-airi/stage-ui/stores/settings'
 import { refDebounced, useBroadcastChannel } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
@@ -40,7 +42,7 @@ import PetStatusIsland from '../components/stage-islands/pet-status-island/index
 import StatusIsland from '../components/stage-islands/status-island/index.vue'
 import WorldItemLayer from '../components/world-item-layer/index.vue'
 
-import { electronOpenOnboarding } from '../../shared/eventa'
+import { electronLlmConfigGet, electronOpenOnboarding } from '../../shared/eventa'
 import { modelSettingsRuntimeSnapshotChannelName } from '../../shared/model-settings-runtime'
 import { useControlsIslandStore } from '../stores/controls-island'
 import { useStageWindowLifecycleStore } from '../stores/stage-window-lifecycle'
@@ -66,6 +68,7 @@ const shouldFadeOnCursorWithin = ref(false)
 
 const onboardingStore = useOnboardingStore()
 const openOnboarding = useElectronEventaInvoke(electronOpenOnboarding)
+const getLlmConfig = useElectronEventaInvoke(electronLlmConfigGet)
 
 const { isOutside: isOutsideWindow } = useElectronMouseInWindow()
 const { isOutside } = useElectronMouseInElement(controlsIslandRef)
@@ -678,9 +681,33 @@ watch(nowSpeaking, async (speaking) => {
   scheduleAssistantSpeechResume()
 })
 
-onMounted(() => {
+onMounted(async () => {
   if (onboardingStore.needsOnboarding) {
     openOnboarding()
+    return
+  }
+  // 渲染进程 store 未配置时，从主进程同步 LLM 配置（覆盖跳过 onboarding 但主进程有环境变量/配置文件的场景）
+  const consciousnessStore = useConsciousnessStore()
+  if (consciousnessStore.configured)
+    return
+  try {
+    const llmConfig = await getLlmConfig()
+    if (!llmConfig?.apiKey || !llmConfig?.model)
+      return
+    const providerConfigStore = useProviderConfigStore()
+    const providerId = 'opencode-go'
+    providerConfigStore.ensureProvider(providerId, providerId)
+    await providerConfigStore.updateProviderConfig(providerId, {
+      apiKey: llmConfig.apiKey,
+      baseUrl: llmConfig.baseURL,
+    }, 'configured')
+    providerConfigStore.markProviderAdded(providerId)
+    consciousnessStore.activeProvider = providerId
+    consciousnessStore.activeModel = llmConfig.model
+    console.log('[Main Page] LLM config synced from main:', { provider: providerId, model: llmConfig.model })
+  }
+  catch (e) {
+    console.warn('[Main Page] Failed to sync LLM config from main:', e)
   }
 })
 

@@ -513,3 +513,4 @@ export interface LlmConfigPayload {
   model: string
 }
 export const electronLlmConfigUpdate = defineInvokeEventa<{ success: boolean }, LlmConfigPayload>('eventa:invoke:electron:llm-config:update')
+export const electronLlmConfigGet = defineInvokeEventa<LlmConfigPayload | null>('eventa:invoke:electron:llm-config:get')

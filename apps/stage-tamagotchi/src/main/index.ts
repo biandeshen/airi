@@ -408,6 +408,21 @@ app.whenReady().then(async () => {
     }
   })
 
+  // LLM 配置读取 handler（渲染进程启动时从主进程拉取配置，注入 Pinia stores）
+  // 仅在配置文件或环境变量有效时返回，否则返回 null 让渲染进程跳过注入
+  ipcMain.handle('eventa:invoke:electron:llm-config:get', async () => {
+    try {
+      const config = getLlmConfig()
+      if (!config.apiKey || !config.model)
+        return null
+      return { baseURL: config.baseURL, apiKey: config.apiKey, model: config.model }
+    }
+    catch (e) {
+      console.error('[llm-config] Get failed:', e)
+      return null
+    }
+  })
+
   // 世界引擎（P1-T4）：应用执行计划 → 改数据 → 记日志 → 处理延时产出
   const worldEngine = injeca.provide('modules:world-engine', {
     dependsOn: { worldState },

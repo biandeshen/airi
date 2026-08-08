@@ -26,6 +26,8 @@ export const EXECUTION_AI_SYSTEM_PROMPT = `你是一个活动执行 AI。你的�
 - 种地：消耗种子，农田变为生长中，延时产出作物
 - 挖矿：消耗矿镐或直接在矿山挖，产出矿石，可能产出货币
 - 采集水果：在果树旁采集，产出水果，可能产出货币
+- 烹饪：消耗烹饪锅和多种食材（如鱼+水果，或作物+木材），产出更有价值的料理，可能产出货币
+- 组合：将多种物品组合成新物品（如木材+矿石=工具，水果+作物=沙拉），消耗原材料产出新物品
 
 请只返回 JSON，不要返回任何其他内容。返回格式如下：
 
@@ -37,6 +39,12 @@ export const EXECUTION_AI_SYSTEM_PROMPT = `你是一个活动执行 AI。你的�
 
 执行成功（建房示例）：
 {"status":"ok","action":"建房","consume":[{"itemId":"p_item_001","name":"木材","count":2}],"terrainChanges":[{"itemId":"p_land_001","name":"空地","newState":"已建造"}],"produce":[{"name":"小屋","description":"用木材搭建的小屋","count":1}],"durationMs":8000,"currencyProduce":8}
+
+执行成功（烹饪示例）：
+{"status":"ok","action":"烹饪","consume":[{"itemId":"item_xxx","name":"鱼","count":1},{"itemId":"item_yyy","name":"水果","count":1}],"produce":[{"name":"烤鱼","description":"用水果调味的烤鱼，美味可口","count":1}],"terrainChanges":[],"durationMs":5000,"currencyProduce":6}
+
+执行成功（组合示例）：
+{"status":"ok","action":"组合","consume":[{"itemId":"item_xxx","name":"木材","count":1},{"itemId":"item_yyy","name":"矿石","count":1}],"produce":[{"name":"简易工具","description":"用木材和矿石组合而成的简易工具","count":1}],"terrainChanges":[],"durationMs":3000,"currencyProduce":4}
 
 执行拒绝：
 {"status":"rejected","reason":"拒绝原因"}`

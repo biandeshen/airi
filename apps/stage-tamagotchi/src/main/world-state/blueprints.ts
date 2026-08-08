@@ -101,6 +101,23 @@ export const BLUEPRINTS: Blueprint[] = [
       },
     ],
   },
+
+  {
+    id: 'blueprint_cooking_pot',
+    name: '烹饪锅',
+    cost: 12,
+    description: '一个烹饪锅，可以用来组合食材烹饪出新的食物',
+    grantItems: [
+      {
+        name: '烹饪锅',
+        description: '用来烹饪的锅具，可以把鱼、水果、作物等食材组合烹饪成新的食物。烹饪消耗食材，产出更有价值的料理',
+        x: 6,
+        y: 8,
+        count: 1,
+        state: null,
+      },
+    ],
+  }
 ]
 
 /** 根据 id 查找蓝图 */

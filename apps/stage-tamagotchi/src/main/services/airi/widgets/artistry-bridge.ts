@@ -16,6 +16,7 @@ import { artistryGenerateHeadless, artistrySyncConfig, artistryTestComfyUIConnec
 import { injeca } from 'injeca'
 
 import { ComfyUIProvider } from './providers/comfyui'
+import { LlmSvgProvider } from './providers/llm-svg'
 import { NanoBananaProvider } from './providers/nanobanana'
 import { ReplicateProvider } from './providers/replicate'
 
@@ -103,6 +104,7 @@ export const artistryProviders = new Map<string, ArtistryProvider>()
 artistryProviders.set('comfyui', new ComfyUIProvider())
 artistryProviders.set('replicate', new ReplicateProvider())
 artistryProviders.set('nanobanana', new NanoBananaProvider())
+artistryProviders.set('llm-svg', new LlmSvgProvider())
 
 // Deduplication map for headless requests
 const pendingHeadlessRequests = new Map<string, Promise<{ imageUrl?: string, base64?: string, error?: string }>>()
@@ -144,10 +146,10 @@ export async function generateHeadless(params: {
   }
 
   const executionPromise = (async () => {
-    const requestedProvider = (params.provider || artistryConfig.get()?.artistryProvider || DEFAULT_ARTISTRY_PROVIDER).trim().toLowerCase()
+    let requestedProvider = (params.provider || artistryConfig.get()?.artistryProvider || DEFAULT_ARTISTRY_PROVIDER).trim().toLowerCase()
     if (requestedProvider === 'none') {
-      log.log('[Headless] Provider is \'none\'. Bypassing generation.')
-      throw new Error('Artistry provider is disabled.')
+      log.log('[Headless] Provider is \'none\'. Falling back to llm-svg for headless generation.')
+      requestedProvider = 'llm-svg'
     }
 
     const provider = artistryProviders.get(requestedProvider)
