@@ -38,6 +38,7 @@ import ControlsIsland from '../components/stage-islands/controls-island/index.vu
 import ResourceStatusIsland from '../components/stage-islands/resource-status-island/index.vue'
 import PetStatusIsland from '../components/stage-islands/pet-status-island/index.vue'
 import StatusIsland from '../components/stage-islands/status-island/index.vue'
+import WorldItemLayer from '../components/world-item-layer/index.vue'
 
 import { electronOpenOnboarding } from '../../shared/eventa'
 import { modelSettingsRuntimeSnapshotChannelName } from '../../shared/model-settings-runtime'
@@ -754,6 +755,7 @@ const cursorPosition = computed(() => ({
           :cursor-position="cursorPosition"
           :paused="stagePaused"
         />
+        <WorldItemLayer />
         <HoloCoupon />
         <ControlsIsland ref="controlsIslandRef" />
       </div>

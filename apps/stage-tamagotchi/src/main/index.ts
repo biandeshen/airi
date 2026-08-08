@@ -55,6 +55,7 @@ import { setupWidgetsWindowManager } from './windows/widgets'
 import { createWorldStateElectronService, setupWorldStateService } from './world-state'
 import { AutonomousScheduler } from './autonomous-scheduler'
 import { createChatStateService } from './chat-state'
+import { createChatCommandService } from './chat-command'
 import { DecisionAI } from './decision-ai'
 import { ExecutionAI } from './execution-ai'
 import type { LlmConfig } from './execution-ai'
@@ -332,6 +333,19 @@ app.whenReady().then(async () => {
       const { context } = createContext(ipcMain, dependsOn.mainWindow)
       return createChatStateService(context, {
         worldState: dependsOn.worldState,
+        worldEngine: dependsOn.worldEngine,
+      })
+    },
+  })
+
+  // 对话指令服务（P1-T13）：用户消息 → ExecutionAI → WorldEngine，跳过 DecisionAI
+  injeca.provide('modules:chat-command', {
+    dependsOn: { mainWindow, worldState, executionAI, worldEngine },
+    build: ({ dependsOn }) => {
+      const { context } = createContext(ipcMain, dependsOn.mainWindow)
+      return createChatCommandService(context, {
+        worldState: dependsOn.worldState,
+        executionAI: dependsOn.executionAI,
         worldEngine: dependsOn.worldEngine,
       })
     },

@@ -13,6 +13,7 @@ import { nanoid } from 'nanoid'
 
 import { useWorldStateStore } from '../../modules/world-state'
 import { useChatStateBridge } from '../../modules/chat-state-bridge'
+import { useChatCommandBridge } from '../../modules/chat-command-bridge'
 
 const WORLD_STATE_CONTEXT_ID = 'system:world-state'
 
@@ -30,6 +31,9 @@ export function createWorldStateContext(): ContextMessage | null {
 
   // 初始化对话状态桥接（首次调用时触发，后续幂等）
   void useChatStateBridge().initialize()
+
+  // 初始化对话指令桥接（P1-T13，首次调用时触发，后续幂等）
+  void useChatCommandBridge().initialize()
 
   const text = store.summary
   if (!text)

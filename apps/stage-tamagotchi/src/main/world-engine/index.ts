@@ -59,8 +59,20 @@ export class WorldEngine {
     }
 
     // 记录桌宠位置，产出物品放在桌宠下方
-    const petX = state.pet.x
-    const petY = state.pet.y
+    let petX = state.pet.x
+    let petY = state.pet.y
+
+    // 1.5 移动桌宠到目标物品旁边（P1-T16）
+    // 从 consume / terrainChanges 中找第一个被操作物品，桌宠移动到它左侧
+    const targetItem = state.items.find(it =>
+      plan.consume.some(c => c.itemId === it.id)
+      || plan.terrainChanges.some(t => t.itemId === it.id),
+    )
+    if (targetItem) {
+      petX = targetItem.x - 1
+      petY = targetItem.y
+      this.worldState.updatePet({ x: petX, y: petY, facing: 'right' })
+    }
 
     // 2. 扣减消耗：count 减到 0 则删除物品
     for (const entry of plan.consume) {

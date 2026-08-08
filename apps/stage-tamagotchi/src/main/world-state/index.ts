@@ -189,7 +189,7 @@ export class WorldStateService {
    * 据此决定「干什么」，再交给执行 AI 推断。
    */
   getWorldSummary(): string {
-    const { currentWorld, pet, items } = this.state
+    const { currentWorld, pet, items, log } = this.state
     const lines: string[] = []
     lines.push(`当前世界: ${currentWorld}`)
     lines.push(`桌宠位置: (${pet.x}, ${pet.y}), 朝向: ${pet.facing}, 当前活动: ${pet.activity ?? '无'}, 货币: ${pet.currency}`)
@@ -202,6 +202,15 @@ export class WorldStateService {
       for (const item of items) {
         const stateText = item.state ?? '无'
         lines.push(`- ${item.name} (x:${item.x}, y:${item.y}) x${item.count} [状态: ${stateText}] — ${item.description}`)
+      }
+    }
+
+    // 最近 5 条行为日志（P1-T14）：让主 AI 决策时也能参考近期行为
+    const recentLogs = log.slice(-5).reverse()
+    if (recentLogs.length > 0) {
+      lines.push('最近行为:')
+      for (const entry of recentLogs) {
+        lines.push(`- [${entry.action}] ${entry.detail} → ${entry.result}`)
       }
     }
     return lines.join('\n')

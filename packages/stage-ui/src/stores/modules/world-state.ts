@@ -190,7 +190,7 @@ export const useWorldStateStore = defineStore('world-state', () => {
  * 从世界状态快照生成给主 AI 看的可读摘要。
  */
 export function buildWorldSummary(state: WorldState): string {
-  const { currentWorld, pet, items } = state
+  const { currentWorld, pet, items, log } = state
   const lines: string[] = []
   lines.push(`当前世界: ${currentWorld}`)
   lines.push(
@@ -207,6 +207,15 @@ export function buildWorldSummary(state: WorldState): string {
       lines.push(
         `- id: ${item.id}, 名字: ${item.name}, 位置: (${item.x}, ${item.y}), 数量: ${item.count}, 状态: ${stateText}, 描述: ${item.description}`,
       )
+    }
+  }
+
+  // 最近 5 条行为日志（P1-T14）：让 AI 能回答"你刚才在干嘛"
+  const recentLogs = log.slice(-5).reverse()
+  if (recentLogs.length > 0) {
+    lines.push('最近行为:')
+    for (const entry of recentLogs) {
+      lines.push(`- [${entry.action}] ${entry.detail} → ${entry.result}`)
     }
   }
   return lines.join('\n')
