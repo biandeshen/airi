@@ -100,8 +100,9 @@ export class DecisionAI {
           stream: false,
           // 适中随机性，决策需要一定多样性但不能太随机
           temperature: 0.7,
-          // 限制输出长度，指令词很短
-          max_tokens: 50,
+          // 推理模型（GLM/DeepSeek 等）先输出 reasoning_content 再输出 content
+          // max_tokens 太小会导致推理未完成就截断，content 为空
+          max_tokens: 500,
         }),
         signal: controller.signal,
       })
