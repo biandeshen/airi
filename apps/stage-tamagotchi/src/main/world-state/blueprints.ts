@@ -69,6 +69,38 @@ export const BLUEPRINTS: Blueprint[] = [
     description: '小屋建造蓝图，解锁后可以在空地上建造小屋',
     grantItems: [],
   },
+  {
+    id: 'blueprint_pickaxe',
+    name: '矿镐',
+    cost: 10,
+    description: '一把矿镐，可以用来在矿山挖矿获得矿石',
+    grantItems: [
+      {
+        name: '矿镐',
+        description: '用来挖矿的工具，在矿山使用可以挖出矿石',
+        x: 4,
+        y: 10,
+        count: 1,
+        state: null,
+      },
+    ],
+  },
+  {
+    id: 'blueprint_fruit_tree',
+    name: '果树',
+    cost: 6,
+    description: '一棵果树，种下后可以采集水果',
+    grantItems: [
+      {
+        name: '果树',
+        description: '一棵果树，可以采集水果，水果可以吃或拿去交换',
+        x: 8,
+        y: 10,
+        count: 1,
+        state: null,
+      },
+    ],
+  },
 ]
 
 /** 根据 id 查找蓝图 */

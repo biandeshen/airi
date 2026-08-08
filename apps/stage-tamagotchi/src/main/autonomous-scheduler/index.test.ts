@@ -23,10 +23,12 @@ function createMockWorldState(overrides?: Partial<WorldState>) {
     getCurrentWorldState: vi.fn(() => state),
     getWorldSummary: vi.fn(() => '当前世界: user\n物品列表: 空'),
     switchWorld: vi.fn(() => false),
-    getUnlockableBlueprints: vi.fn(() => []),
+    getUnlockableBlueprints: vi.fn(() => [] as any[]),
     updatePet: vi.fn(),
     addLog: vi.fn(),
     persist: vi.fn(() => Promise.resolve()),
+    ensureUserWorldContent: vi.fn(() => false),
+    carryItemToUserWorld: vi.fn(() => false),
     // 内部 state 可被测试修改
     _setState: (s: Partial<WorldState>) => { Object.assign(state, s) },
   }
@@ -114,7 +116,10 @@ describe('AutonomousScheduler tick - 原生小动作（P3-T5）', () => {
   it('idle 且在用户世界但无原生物品时，退化为发呆', async () => {
     const decisionAI = createMockDecisionAI()
     decisionAI.decide.mockResolvedValue('idle')
-    const worldState = createMockWorldState({ currentWorld: 'user', items: [] })
+    const worldState = createMockWorldState({
+      currentWorld: 'user',
+      items: [{ id: 'x_001', name: '书本', description: '一本闲书', x: 2, y: 3, count: 1, state: null }],
+    })
     const { scheduler, worldEngine } = createScheduler({ decisionAI, worldState })
     await scheduler.tick()
     expect(worldEngine.startNativeActivity).toHaveBeenCalledTimes(1)
@@ -128,6 +133,15 @@ describe('AutonomousScheduler tick - 原生小动作（P3-T5）', () => {
     const { scheduler, worldEngine } = createScheduler({ decisionAI, worldState })
     await scheduler.tick()
     expect(worldEngine.startNativeActivity).not.toHaveBeenCalled()
+  })
+
+  it('idle 且在用户世界但世界为空时，先调用 ensureUserWorldContent 补充原生物品', async () => {
+    const decisionAI = createMockDecisionAI()
+    decisionAI.decide.mockResolvedValue('idle')
+    const worldState = createMockWorldState({ currentWorld: 'user', items: [] })
+    const { scheduler } = createScheduler({ decisionAI, worldState })
+    await scheduler.tick()
+    expect(worldState.ensureUserWorldContent).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -298,5 +312,108 @@ describe('AutonomousScheduler start/stop', () => {
     scheduler.resume()
     await scheduler.tick()
     expect(decisionAI.decide).toHaveBeenCalled()
+  })
+})
+
+// ─── P3-T1 世界切换（意图驱动）测试 ─────────────────────────────────
+
+describe('AutonomousScheduler 世界切换（P3-T1 意图驱动）', () => {
+  const blueprint = { id: 'b_house', name: '小屋', description: '一座小木屋', cost: 15 }
+
+  it('用户世界 + 有可解锁蓝图 + 精力充足 → 想回家建设（切到 private）', async () => {
+    const decisionAI = createMockDecisionAI()
+    decisionAI.decide.mockResolvedValue('idle')
+    const worldState = createMockWorldState({ currentWorld: 'user', items: [] })
+    worldState.getUnlockableBlueprints.mockReturnValue([blueprint])
+    const { scheduler } = createScheduler({ decisionAI, worldState })
+    await scheduler.tick()
+    expect(worldState.switchWorld).toHaveBeenCalledWith('private')
+  })
+
+  it('用户世界 + 无蓝图但私有世界有内容 + 待太久(timeInWorld>=8) → 想回家园看看', async () => {
+    const decisionAI = createMockDecisionAI()
+    decisionAI.decide.mockResolvedValue('idle')
+    const worldState = createMockWorldState({
+      currentWorld: 'user',
+      items: [],
+      privateWorld: { items: [{ id: 'p_001', name: '树木', description: '一棵树', x: 1, y: 1, count: 2, state: null }], initialResources: false, unlockedBlueprints: [] },
+      pet: { x: 10, y: 15, facing: 'down', activity: null, currency: 5, mood: 'content', energy: 80, timeInWorld: 8 },
+    })
+    const { scheduler } = createScheduler({ decisionAI, worldState })
+    await scheduler.tick()
+    expect(worldState.switchWorld).toHaveBeenCalledWith('private')
+  })
+
+  it('私有世界 + 精力低(<=30) → 想回桌面休息（切到 user）', async () => {
+    const decisionAI = createMockDecisionAI()
+    decisionAI.decide.mockResolvedValue('idle')
+    const worldState = createMockWorldState({
+      currentWorld: 'private',
+      items: [
+        { id: 'p_t1', name: '树木', description: '一棵大树', x: 1, y: 1, count: 2, state: null },
+        { id: 'p_t2', name: '树木', description: '一棵大树', x: 3, y: 1, count: 2, state: null },
+      ],
+    })
+    worldState.getCurrentWorldState.mockReturnValue({
+      ...worldState.getState(),
+      currentWorld: 'private',
+      pet: { x: 10, y: 15, facing: 'down', activity: null, currency: 5, mood: 'tired', energy: 20, timeInWorld: 3 },
+    })
+    const { scheduler } = createScheduler({ decisionAI, worldState })
+    await scheduler.tick()
+    expect(worldState.switchWorld).toHaveBeenCalledWith('user')
+  })
+
+  it('私有世界 + 精力充足但忙太久(timeInWorld>=12) → 想出去透气（切到 user）', async () => {
+    const decisionAI = createMockDecisionAI()
+    decisionAI.decide.mockResolvedValue('idle')
+    const worldState = createMockWorldState({
+      currentWorld: 'private',
+      items: [
+        { id: 'p_t1', name: '树木', description: '一棵大树', x: 1, y: 1, count: 2, state: null },
+        { id: 'p_t2', name: '树木', description: '一棵大树', x: 3, y: 1, count: 2, state: null },
+      ],
+    })
+    worldState.getCurrentWorldState.mockReturnValue({
+      ...worldState.getState(),
+      currentWorld: 'private',
+      pet: { x: 10, y: 15, facing: 'down', activity: null, currency: 5, mood: 'content', energy: 80, timeInWorld: 12 },
+    })
+    const { scheduler } = createScheduler({ decisionAI, worldState })
+    await scheduler.tick()
+    expect(worldState.switchWorld).toHaveBeenCalledWith('user')
+  })
+
+  it('无任何切换动机 → 不切换世界', async () => {
+    const decisionAI = createMockDecisionAI()
+    decisionAI.decide.mockResolvedValue('idle')
+    const worldState = createMockWorldState({ currentWorld: 'user', items: [] })
+    // 无蓝图、私有世界无内容、timeInWorld 不足
+    const { scheduler } = createScheduler({ decisionAI, worldState })
+    await scheduler.tick()
+    expect(worldState.switchWorld).not.toHaveBeenCalled()
+  })
+
+  it('私有世界 + 精力低(<=30) 切回 user 成功后，携带一件产出回用户世界', async () => {
+    const decisionAI = createMockDecisionAI()
+    decisionAI.decide.mockResolvedValue('idle')
+    const worldState = createMockWorldState({
+      currentWorld: 'private',
+      items: [
+        { id: 'p_t1', name: '树木', description: '一棵大树', x: 1, y: 1, count: 2, state: null },
+        { id: 'p_t2', name: '树木', description: '一棵大树', x: 3, y: 1, count: 2, state: null },
+      ],
+    })
+    worldState.getCurrentWorldState.mockReturnValue({
+      ...worldState.getState(),
+      currentWorld: 'private',
+      pet: { x: 10, y: 15, facing: 'down', activity: null, currency: 5, mood: 'tired', energy: 20, timeInWorld: 3 },
+    })
+    // switchWorld 默认返回 false，需设为 true 才能进入 if (switched) 分支
+    worldState.switchWorld.mockReturnValue(true)
+    const { scheduler } = createScheduler({ decisionAI, worldState })
+    await scheduler.tick()
+    expect(worldState.switchWorld).toHaveBeenCalledWith('user')
+    expect(worldState.carryItemToUserWorld).toHaveBeenCalled()
   })
 })

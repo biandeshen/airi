@@ -183,6 +183,10 @@ export class AutonomousScheduler {
         if (switched) {
           // P3-T1：切换后重置时间感知，避免刚切换就又触发时间阈值
           this.worldState.updatePet({ timeInWorld: 0 })
+          // 阶段三探索：从私有家园切回桌面时，携带一件产出「小礼物」给用户
+          if (targetWorld === 'user') {
+            this.worldState.carryItemToUserWorld()
+          }
           this.log.withFields({ from: state.currentWorld, to: targetWorld }).log('World switched')
           this.worldState.addLog({
             time: new Date().toISOString(),
@@ -271,6 +275,12 @@ export class AutonomousScheduler {
    * 若用户世界没有任何物品，则退化为「发呆」。
    */
   private async runNativeActivity(state: WorldState): Promise<void> {
+    // P3-T5 接线修复：用户世界若被删空，先补充原生物品，保证不空、可恢复
+    const ensured = this.worldState.ensureUserWorldContent()
+    if (ensured) {
+      // ensureUserWorldContent 已更新世界状态，重新读取，兜底小动作才有物品可观察
+      state = this.worldState.getCurrentWorldState()
+    }
     const candidor = state.items.filter(
       it => it.id.startsWith('u_native_'),
     )

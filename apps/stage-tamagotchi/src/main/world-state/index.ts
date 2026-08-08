@@ -711,6 +711,63 @@ export class WorldStateService {
     return true
   }
 
+  /**
+   * 跨世界携带产出回用户世界（阶段三探索：跨世界联动深化）。
+   *
+   * 桌宠在私有家园忙于生产（钓鱼/挖矿/砍树/采果），产出的「货物」（鱼/矿石/木材/水果）
+   * 是私有世界的产出品。当桌宠从私有世界切换回用户桌面时，可携带少量产出品回到用户世界，
+   * 作为「带给用户的小礼物」，让两个世界产生有意义的物品联动（家园产 → 桌面收）。
+   *
+   * 只搬运动态产出的「货物」（produce 类型物品），不搬工具、不搬地形（树/地/水塘）、
+   * 不搬解锁蓝图。搬走后私有世界相应扣减，用户世界新增一份。
+   *
+   * @returns 本次是否携带了物品（true 表示带回一件产出到用户世界）
+   */
+  carryItemToUserWorld(): boolean {
+    // 只搬运动态产出的「货物」名字集合（与 ExecutionAI 活动产出保持一致）
+    const carriedGoods = new Set(['鱼', '矿石', '木材', '水果'])
+    const source = this.privateWorldState.items
+    const carry = source.find(it => carriedGoods.has(it.name) && it.count > 0)
+    if (!carry) {
+      return false
+    }
+
+    // 从私有世界扣减（count 减到 0 则移除）
+    const nextCount = carry.count - 1
+    const newPrivateItems = nextCount <= 0
+      ? source.filter(it => it.id !== carry.id)
+      : source.map(it => it.id === carry.id ? { ...it, count: nextCount } : it)
+    this.privateWorldState = { ...this.privateWorldState, items: newPrivateItems }
+
+    // 在用户世界新增一份（放在桌宠附近，id 用用户世界规则生成）
+    const userItem: WorldItem = {
+      id: this.generateId(this.getState()),
+      name: carry.name,
+      description: carry.description,
+      x: this.state.pet.x,
+      y: this.state.pet.y + 1,
+      count: 1,
+      state: null,
+    }
+    this.state = { ...this.state, items: [...this.state.items, userItem] }
+
+    // 记日志
+    this.state = {
+      ...this.state,
+      log: [...this.state.log, {
+        time: new Date().toISOString(),
+        world: 'user',
+        action: '携带产出',
+        detail: `从私有家园带回${carry.name}`,
+        result: `${carry.name}+1（用户世界）`,
+      }],
+    }
+
+    this.log.withFields({ item: carry.name }).log('Carried produced good from private to user world')
+    this.emitChange()
+    return true
+  }
+
   /** 状态变更后通知所有订阅者 */
   private emitChange(): void {
     const snapshot = this.getState()
