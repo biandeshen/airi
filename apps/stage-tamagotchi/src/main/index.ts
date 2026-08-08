@@ -339,7 +339,7 @@ app.whenReady().then(async () => {
   })
 
   // 对话指令服务（P1-T13）：用户消息 → ExecutionAI → WorldEngine，跳过 DecisionAI
-  injeca.provide('modules:chat-command', {
+  const chatCommand = injeca.provide('modules:chat-command', {
     dependsOn: { mainWindow, worldState, executionAI, worldEngine },
     build: ({ dependsOn }) => {
       const { context } = createContext(ipcMain, dependsOn.mainWindow)
@@ -369,6 +369,12 @@ app.whenReady().then(async () => {
     callback: ({ autonomousScheduler }) => {
       autonomousScheduler.start()
     },
+  })
+
+  // eager build chat-command（P1-T13）：确保 eventa handler 被注册
+  injeca.invoke({
+    dependsOn: { chatCommand },
+    callback: noop,
   })
 
   injeca.invoke({
